@@ -28,17 +28,17 @@ jobs:
             [ -z "$UDID" ] && { echo "no $NAME"; continue; }
             xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
             xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Vinyl.app
-            xcrun simctl launch "$UDID" com.example.vinyl
+            xcrun simctl launch "$UDID" app.atrium.lunara
             sleep 4; snap "shots/$(echo $NAME | tr -c 'A-Za-z0-9' _)_onboarding.png"
-            xcrun simctl terminate "$UDID" com.example.vinyl
-            xcrun simctl launch "$UDID" com.example.vinyl -demo
+            xcrun simctl terminate "$UDID" app.atrium.lunara
+            xcrun simctl launch "$UDID" app.atrium.lunara -demo
             sleep 5; snap "shots/$(echo $NAME | tr -c 'A-Za-z0-9' _)_player.png"
-            xcrun simctl terminate "$UDID" com.example.vinyl
-            xcrun simctl launch "$UDID" com.example.vinyl -demo -landscape
+            xcrun simctl terminate "$UDID" app.atrium.lunara
+            xcrun simctl launch "$UDID" app.atrium.lunara -demo -landscape
             sleep 6; snap "shots/$(echo $NAME | tr -c 'A-Za-z0-9' _)_landscape.png"
-            xcrun simctl terminate "$UDID" com.example.vinyl
+            xcrun simctl terminate "$UDID" app.atrium.lunara
             TAG=$(echo $NAME | tr -c 'A-Za-z0-9' _)
-            shot() { xcrun simctl launch "$UDID" com.example.vinyl -demo "${@:2}"; sleep 5; snap "shots/${TAG}_$1.png"; xcrun simctl terminate "$UDID" com.example.vinyl; }
+            shot() { xcrun simctl launch "$UDID" app.atrium.lunara -demo "${@:2}"; sleep 5; snap "shots/${TAG}_$1.png"; xcrun simctl terminate "$UDID" app.atrium.lunara; }
             shot hidden -hidden
             shot pill -pill -hidden
             shot settings -settings
@@ -49,7 +49,7 @@ jobs:
             shot artistpage -artistpage
             shot albumpage -albumpage
             if echo "$NAME" | grep -q "iPhone 18"; then
-              xcrun simctl launch "$UDID" com.example.vinyl -demo -artwork -artquery "Daft Punk|Random Access Memories"; sleep 40; snap "shots/${TAG}_artwork_live.png"; xcrun simctl terminate "$UDID" com.example.vinyl
+              xcrun simctl launch "$UDID" app.atrium.lunara -demo -artwork -artquery "Daft Punk|Random Access Memories"; sleep 40; snap "shots/${TAG}_artwork_live.png"; xcrun simctl terminate "$UDID" app.atrium.lunara
             fi
             if echo "$NAME" | grep -q "iPhone 18"; then
               shot pat_splatter -vinylPattern splatter -vinylColor red -fxSheen YES
@@ -64,8 +64,8 @@ jobs:
               shot sp_search -browser -pquery neon
               shot am_tracks -ambrowser -amtracks
               shot am_search -ambrowser -amquery neon
-              xcrun simctl launch "$UDID" com.example.vinyl -widget; sleep 5; snap "shots/${TAG}_widget.png"; xcrun simctl terminate "$UDID" com.example.vinyl
-              xcrun simctl launch "$UDID" com.example.vinyl -card; sleep 5; snap "shots/${TAG}_card.png"; xcrun simctl terminate "$UDID" com.example.vinyl
+              xcrun simctl launch "$UDID" app.atrium.lunara -widget; sleep 5; snap "shots/${TAG}_widget.png"; xcrun simctl terminate "$UDID" app.atrium.lunara
+              xcrun simctl launch "$UDID" app.atrium.lunara -card; sleep 5; snap "shots/${TAG}_card.png"; xcrun simctl terminate "$UDID" app.atrium.lunara
             fi
             if echo "$NAME" | grep -q iPad; then
               shot duo_unfolded_740x540 -frame 740x540
