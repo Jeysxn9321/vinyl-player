@@ -26,20 +26,27 @@ struct AMSearch {
     var isEmpty: Bool { songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty }
 }
 
+/// What the charts show on the library screen.
+struct AMCharts {
+    var albums: [CatalogAlbum] = []
+    var songs: [SongItem] = []
+    var playlists: [AMItem] = []
+}
+
 /// Controls the app's own ApplicationMusicPlayer. MusicKit does not expose the
 /// system Music app's playback to third parties, so playback must start in this app.
-final class AppleMusicProvider: MusicProvider {
+@MainActor final class AppleMusicProvider: MusicProvider {
     let kind = ProviderKind.appleMusic
     var onState: ((MusicState) -> Void)?
     private let player = ApplicationMusicPlayer.shared
     private var timer: Timer?
 
     /// Up-next list from the app's own player queue (empty when playback goes through the system-player fallback).
-    func queue() -> SpotifyProvider.Queue {
+    func queue() -> PlayQueue {
         let entries = Array(player.queue.entries)
         let cur = player.queue.currentEntry
         let idx = entries.firstIndex { $0.id == cur?.id } ?? -1
-        func item(_ e: ApplicationMusicPlayer.Queue.Entry, _ n: Int) -> SpotifyProvider.QueueItem {
+        func item(_ e: ApplicationMusicPlayer.Queue.Entry, _ n: Int) -> QueueItem {
             .init(id: n, title: e.title, subtitle: e.subtitle ?? "", imageURL: nil, artwork: e.artwork)
         }
         let up = entries.enumerated().filter { $0.offset > idx }.prefix(50).map { item($0.element, $0.offset) }
@@ -60,7 +67,7 @@ final class AppleMusicProvider: MusicProvider {
     /// Adds a song after the current one (`next`) or at the end of the queue.
     func enqueue(_ s: SongItem, next: Bool) async -> String? {
         if useMP {
-            guard itunes[s.id] != nil else { return "This song can't join the current queue. Start it from its own list." }
+            guard TrackActions.isStoreID(s.id) else { return "This song can't join the current queue. Start it from its own list." }
             let d = MPMusicPlayerStoreQueueDescriptor(storeIDs: [s.id])
             if next { mp.prepend(d) } else { mp.append(d) }
             publish(); return nil
@@ -68,26 +75,30 @@ final class AppleMusicProvider: MusicProvider {
         guard player.queue.currentEntry != nil else { return "Start playing something first, then queue songs." }
         let pos: ApplicationMusicPlayer.Queue.EntryInsertionPosition = next ? .afterCurrentEntry : .tail
         do {
-            if let t = current.first(where: { $0.id.rawValue == s.id }) { try await player.queue.insert(t, position: pos) }
-            else if let song = found[s.id] { try await player.queue.insert(song, position: pos) }
+            if let t = trackCache[s.id] ?? current.first(where: { $0.id.rawValue == s.id }) { try await player.queue.insert(t, position: pos) }
+            else if let song = songCache[s.id] { try await player.queue.insert(song, position: pos) }
             else { return "This song can't join the current queue. Start it from its own list." }
             return nil
-        } catch { return "Couldn't add it: \(error.localizedDescription)" }
+        } catch { return "Couldn't add that song." }
     }
-    private var playlists: [String: Playlist] = [:]
-    private var albums: [String: Album] = [:]
+    // MusicKit objects seen so far, by ID, so they can be opened and played later.
+    private var playlistCache: [String: Playlist] = [:]
+    private var albumCache: [String: Album] = [:]
+    private var artistCache: [String: Artist] = [:]
+    private var songCache: [String: Song] = [:]
+    private var trackCache: [String: MusicKit.Track] = [:]
     private var current: [MusicKit.Track] = []   // songs of the album/playlist whose list is open
-    private var found: [String: Song] = [:]      // last catalog search
-    /// Fallback when MusicKit catalog search is refused (no developer token on a sideloaded build): results come
-    /// from the free iTunes Search API and play through the system music player by store ID.
+    /// Fallback for when a MusicKit catalog request fails: results come from the public iTunes Search API
+    /// and play through the system music player by store ID.
     private let mp = MPMusicPlayerController.applicationMusicPlayer
     private var useMP = false
     private var itunes: [String: (title: String, artist: String, album: String, art: URL?, dur: Double)] = [:]
+    private static let playError = "Couldn't start playback. Check your Apple Music subscription and connection."
 
     func authorize() async throws {
         let s = await MusicAuthorization.request()
         guard s == .authorized else { throw MusicError.denied }
-        await MainActor.run { startPolling() }
+        startPolling()
     }
     func disconnect() { timer?.invalidate(); player.stop(); mp.stop(); useMP = false; onState?(MusicState()) }
 
@@ -108,19 +119,16 @@ final class AppleMusicProvider: MusicProvider {
 
     /// Every library playlist and album (no cap; needs an Apple Music library, empty without one).
     func library() async throws -> [AMItem] {
-        var pReq = MusicLibraryRequest<Playlist>()
-        let pRes = try await pReq.response()
-        var aReq = MusicLibraryRequest<Album>()
-        let aRes = try await aReq.response()
-        playlists = [:]; albums = [:]
+        let pRes = try await MusicLibraryRequest<Playlist>().response()
+        let aRes = try await MusicLibraryRequest<Album>().response()
         var out: [AMItem] = []
         for p in pRes.items {
-            playlists[p.id.rawValue] = p
+            playlistCache[p.id.rawValue] = p
             out.append(AMItem(id: p.id.rawValue, name: p.name, subtitle: "Playlist",
                               imageURL: p.artwork?.url(width: 600, height: 600), isAlbum: false, artwork: p.artwork))
         }
         for a in aRes.items {
-            albums[a.id.rawValue] = a
+            albumCache[a.id.rawValue] = a
             out.append(AMItem(id: a.id.rawValue, name: a.title, subtitle: a.artistName,
                               imageURL: a.artwork?.url(width: 600, height: 600), isAlbum: true, artwork: a.artwork))
         }
@@ -129,26 +137,11 @@ final class AppleMusicProvider: MusicProvider {
 
     func tracks(of item: AMItem) async throws -> [SongItem] {
         var list: [MusicKit.Track] = []
-        if item.isAlbum, let a = albums[item.id] { list = Array(try await a.with([.tracks]).tracks ?? []) }
-        else if let p = playlists[item.id] { list = Array(try await p.with([.tracks]).tracks ?? []) }
+        if item.isAlbum, let a = albumCache[item.id] { list = Array(try await a.with([.tracks]).tracks ?? []) }
+        else if let p = playlistCache[item.id] { list = Array(try await p.with([.tracks]).tracks ?? []) }
         current = list
         return list.map { SongItem(id: $0.id.rawValue, title: $0.title, artist: $0.artistName,
                                    imageURL: $0.artwork?.url(width: 200, height: 200), artwork: $0.artwork) }
-    }
-
-    /// Apple Music catalog song search. Falls back to the iTunes Search API when MusicKit refuses.
-    func search(_ q: String) async throws -> [SongItem] {
-        do {
-            var r = MusicCatalogSearchRequest(term: q, types: [Song.self])
-            r.limit = 25
-            let res = try await r.response()
-            found = [:]
-            for s in res.songs { found[s.id.rawValue] = s }
-            return res.songs.map { SongItem(id: $0.id.rawValue, title: $0.title, artist: $0.artistName,
-                                            imageURL: $0.artwork?.url(width: 200, height: 200)) }
-        } catch {
-            return try await itunesSearch(q)
-        }
     }
 
     private func itunesSearch(_ q: String) async throws -> [SongItem] {
@@ -162,7 +155,6 @@ final class AppleMusicProvider: MusicProvider {
             var collectionName: String?; var artworkUrl100: String?; var trackTimeMillis: Int?
         }
         let items = try JSONDecoder().decode(R.self, from: data).results
-        found = [:]
         var out: [SongItem] = []
         for i in items {
             guard let id = i.trackId, let t = i.trackName else { continue }
@@ -181,12 +173,12 @@ final class AppleMusicProvider: MusicProvider {
             if fromList, let t = current.first(where: { $0.id.rawValue == songID }) {
                 useMP = false; mp.stop()
                 player.queue = ApplicationMusicPlayer.Queue(for: current, startingAt: t)
-            } else if let s = found[songID] {
+            } else if let s = songCache[songID] {
                 useMP = false; mp.stop()
                 player.queue = ApplicationMusicPlayer.Queue(for: [s])
             } else if itunes[songID] != nil {
                 player.stop(); useMP = true
-                if MPMediaLibrary.authorizationStatus() == .notDetermined { _ = await withCheckedContinuation { c in MPMediaLibrary.requestAuthorization { c.resume(returning: $0) } } }
+                await Self.askMediaAccess()
                 mp.setQueue(with: [songID])
                 mp.play()
                 publish()
@@ -196,35 +188,73 @@ final class AppleMusicProvider: MusicProvider {
             publish()
             return nil
         } catch {
-            return "Couldn't start playback: \(error.localizedDescription)"
+            return Self.playError
         }
     }
 
-    /// Starts playback of a library item. Returns an error message, or nil on success.
+    /// Starts playback of a library item or catalog playlist. Returns an error message, or nil on success.
     func play(_ item: AMItem) async -> String? {
         do {
             useMP = false; mp.stop()
-            if item.isAlbum, let a = albums[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [a]) }
-            else if let p = playlists[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [p]) }
+            if item.isAlbum, let a = albumCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [a]) }
+            else if let p = playlistCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [p]) }
             else { return "That item is no longer available. Reopen the library." }
             try await player.play()
             publish()
             return nil
         } catch {
-            return "Couldn't start playback: \(error.localizedDescription)"
+            return Self.playError
         }
     }
 
-    // MARK: wide catalog search, charts
-    /// Songs, albums, artists and playlists for one query. Albums and artists come from the iTunes Search API
-    /// (works without a developer token); playlists only from MusicKit, so they may be missing on a sideloaded build.
+    // MARK: MusicKit objects to app rows (each one is remembered so it can be opened or played)
+    private func songItem(_ s: Song) -> SongItem {
+        songCache[s.id.rawValue] = s
+        return SongItem(id: s.id.rawValue, title: s.title, artist: s.artistName,
+                        imageURL: s.artwork?.url(width: 200, height: 200))
+    }
+    private func catalogAlbum(_ a: Album) -> CatalogAlbum {
+        albumCache[a.id.rawValue] = a
+        let year = a.releaseDate.map { String(Calendar(identifier: .gregorian).component(.year, from: $0)) } ?? ""
+        return CatalogAlbum(id: a.id.rawValue, title: a.title, artist: a.artistName, year: year,
+                            imageURL: a.artwork?.url(width: 400, height: 400))
+    }
+    private func artistRow(_ a: Artist) -> AMArtist {
+        artistCache[a.id.rawValue] = a
+        return AMArtist(id: a.id.rawValue, name: a.name)
+    }
+    private func playlistItem(_ p: Playlist) -> AMItem {
+        playlistCache[p.id.rawValue] = p
+        let by = p.curatorName.map { "Playlist, \($0)" } ?? "Playlist"
+        return AMItem(id: p.id.rawValue, name: p.name, subtitle: by,
+                      imageURL: p.artwork?.url(width: 600, height: 600), isAlbum: false, artwork: p.artwork)
+    }
+
+    // MARK: catalog search and charts
+    /// Songs, albums, artists and playlists for one query. The iTunes fallback has no playlists.
     func searchAll(_ q: String) async throws -> AMSearch {
+        do {
+            var r = MusicCatalogSearchRequest(term: q, types: [Song.self, Album.self, Artist.self, Playlist.self])
+            r.limit = 25
+            let res = try await r.response()
+            var out = AMSearch()
+            out.songs = res.songs.map { songItem($0) }
+            out.albums = res.albums.map { catalogAlbum($0) }
+            out.artists = res.artists.map { artistRow($0) }
+            out.playlists = res.playlists.map { playlistItem($0) }
+            return out
+        } catch {
+            if Task.isCancelled { throw error }
+            return try await itunesSearchAll(q)
+        }
+    }
+
+    private func itunesSearchAll(_ q: String) async throws -> AMSearch {
         async let alb = try? itunesGet("search", ["term": q, "media": "music", "entity": "album", "limit": "25"])
         async let art = try? itunesGet("search", ["term": q, "media": "music", "entity": "musicArtist", "limit": "8"])
         var out = AMSearch()
-        out.songs = try await search(q)
-        out.playlists = await catalogPlaylists(q)
-        out.albums = (await alb ?? []).compactMap(Self.album)
+        out.songs = try await itunesSearch(q)
+        out.albums = (await alb ?? []).compactMap { Self.album($0) }
         var seen = Set<Int>()
         out.artists = (await art ?? []).compactMap { r in
             guard let id = r.artistId, let n = r.artistName, seen.insert(id).inserted else { return nil }
@@ -233,19 +263,24 @@ final class AppleMusicProvider: MusicProvider {
         return out
     }
 
-    private func catalogPlaylists(_ q: String) async -> [AMItem] {
-        var r = MusicCatalogSearchRequest(term: q, types: [Playlist.self])
-        r.limit = 15
-        guard let res = try? await r.response() else { return [] }
-        return res.playlists.map { p in
-            playlists[p.id.rawValue] = p
-            return AMItem(id: p.id.rawValue, name: p.name, subtitle: p.curatorName.map { "Playlist, \($0)" } ?? "Playlist",
-                          imageURL: p.artwork?.url(width: 600, height: 600), isAlbum: false, artwork: p.artwork)
+    /// Most played albums, songs and playlists in the user's storefront. The fallback only has albums.
+    func topCharts() async throws -> AMCharts {
+        do {
+            var r = MusicCatalogChartsRequest(kinds: [.mostPlayed], types: [Album.self, Song.self, Playlist.self])
+            r.limit = 25
+            let res = try await r.response()
+            var out = AMCharts()
+            out.albums = res.albumCharts.flatMap { $0.items }.map { catalogAlbum($0) }
+            out.songs = res.songCharts.flatMap { $0.items }.map { songItem($0) }
+            out.playlists = res.playlistCharts.flatMap { $0.items }.map { playlistItem($0) }
+            return out
+        } catch {
+            return AMCharts(albums: await rssTopAlbums())
         }
     }
 
-    /// Current top albums of the user's store (Apple's public RSS feed); falls back to the US store.
-    func topAlbums() async throws -> [CatalogAlbum] {
+    /// Apple's public RSS feed of top albums; falls back to the US store.
+    private func rssTopAlbums() async -> [CatalogAlbum] {
         let region = (Locale.current.region?.identifier ?? "US").lowercased()
         for cc in [region, "us"] {
             guard let u = URL(string: "https://itunes.apple.com/\(cc)/rss/topalbums/limit=50/json"),
@@ -266,7 +301,6 @@ final class AppleMusicProvider: MusicProvider {
     }
 
     // MARK: artist / album browsing (tap the artist or title on the player)
-    // Uses the public iTunes Search API (no sign-in), like the search fallback; playback goes through the system player.
     private struct ITResult: Decodable {
         var wrapperType: String?; var artistId: Int?; var collectionId: Int?; var collectionName: String?
         var artistName: String?; var artworkUrl100: String?; var releaseDate: String?
@@ -286,23 +320,105 @@ final class AppleMusicProvider: MusicProvider {
     }
     func artistAlbums(name: String, id: String?) async throws -> [CatalogAlbum] {
         let first = name.components(separatedBy: CharacterSet(charactersIn: ",&")).first?.trimmingCharacters(in: .whitespaces) ?? name
+        do { return try await kitArtistAlbums(name: first, id: id) }
+        catch { return try await itunesArtistAlbums(name: first, id: id) }
+    }
+
+    private func kitArtist(name: String, id: String?) async throws -> Artist? {
+        if let id {
+            if let a = artistCache[id] { return a }
+            let r = MusicCatalogResourceRequest<Artist>(matching: \.id, equalTo: MusicItemID(id))
+            return try await r.response().items.first
+        }
+        var r = MusicCatalogSearchRequest(term: name, types: [Artist.self])
+        r.limit = 5
+        let hits = try await r.response().artists
+        return hits.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) ?? hits.first
+    }
+
+    /// The whole discography, newest first, one entry per title.
+    private func kitArtistAlbums(name: String, id: String?) async throws -> [CatalogAlbum] {
+        guard let artist = try await kitArtist(name: name, id: id) else { return [] }
+        let full = try await artist.with([.albums, .fullAlbums, .singles])
+        var all: [Album] = []
+        for part in [full.fullAlbums, full.albums, full.singles] { all += await allBatches(part) }
+        let newest = all.sorted { ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast) }
+        var seen = Set<String>()
+        return newest.filter { seen.insert($0.title.lowercased()).inserted }.map { catalogAlbum($0) }
+    }
+
+    /// Follows the pages of a relationship, up to about 200 items.
+    private func allBatches(_ first: MusicItemCollection<Album>?) async -> [Album] {
+        guard var batch = first else { return [] }
+        var out = Array(batch)
+        while out.count < 200, batch.hasNextBatch {
+            guard let more = try? await batch.nextBatch() else { break }
+            out += Array(more)
+            batch = more
+        }
+        return out
+    }
+
+    private func itunesArtistAlbums(name: String, id: String?) async throws -> [CatalogAlbum] {
         var known = id.flatMap { Int($0) }
         if known == nil {
-            known = try await itunesGet("search", ["term": first, "media": "music", "entity": "musicArtist", "limit": "1"]).first?.artistId
+            known = try await itunesGet("search", ["term": name, "media": "music", "entity": "musicArtist", "limit": "1"]).first?.artistId
         }
         guard let aid = known else { return [] }
         let res = try await itunesGet("lookup", ["id": String(aid), "entity": "album", "limit": "200"])
         var seen = Set<String>()
-        return res.filter { $0.wrapperType == "collection" }.compactMap(Self.album)
+        return res.filter { $0.wrapperType == "collection" }.compactMap { Self.album($0) }
             .filter { seen.insert($0.title.lowercased()).inserted }
             .sorted { $0.year > $1.year }
     }
-    func findAlbum(title: String, artist: String, id: String?) async throws -> CatalogAlbum? {
-        let res = try await itunesGet("search", ["term": "\(title) \(artist)", "media": "music", "entity": "album", "limit": "10"])
-        let hit = res.first { ($0.collectionName ?? "").lowercased() == title.lowercased() } ?? res.first
-        return hit.flatMap(Self.album)
+
+    /// The album of the playing song when it is a catalog song, else the best search match.
+    func findAlbum(title: String, artist: String, songID: String?) async throws -> CatalogAlbum? {
+        if let songID, TrackActions.isStoreID(songID), let hit = try? await albumOfSong(songID, title: title) { return hit }
+        do {
+            var r = MusicCatalogSearchRequest(term: "\(title) \(artist)", types: [Album.self])
+            r.limit = 10
+            let res = try await r.response().albums
+            let hit = res.first(where: { $0.title.lowercased() == title.lowercased() }) ?? res.first
+            return hit.map { catalogAlbum($0) }
+        } catch {
+            let res = try await itunesGet("search", ["term": "\(title) \(artist)", "media": "music", "entity": "album", "limit": "10"])
+            let hit = res.first { ($0.collectionName ?? "").lowercased() == title.lowercased() } ?? res.first
+            return hit.flatMap { Self.album($0) }
+        }
     }
+
+    private func albumOfSong(_ id: String, title: String) async throws -> CatalogAlbum? {
+        var song = songCache[id]
+        if song == nil {
+            let r = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
+            song = try await r.response().items.first
+        }
+        guard let song else { return nil }
+        let found = try await song.with([.albums]).albums
+        guard let list = found else { return nil }
+        let hit = list.first(where: { $0.title.lowercased() == title.lowercased() }) ?? list.first
+        return hit.map { catalogAlbum($0) }
+    }
+
     func albumTracks(_ a: CatalogAlbum) async throws -> [SongItem] {
+        do { return try await kitAlbumTracks(a) }
+        catch { return try await itunesAlbumTracks(a) }
+    }
+
+    private func kitAlbumTracks(_ a: CatalogAlbum) async throws -> [SongItem] {
+        var album = albumCache[a.id]
+        if album == nil {
+            let r = MusicCatalogResourceRequest<Album>(matching: \.id, equalTo: MusicItemID(a.id))
+            album = try await r.response().items.first
+        }
+        guard let album else { throw MusicError.unavailable }
+        let list = Array(try await album.with([.tracks]).tracks ?? [])
+        for t in list { trackCache[t.id.rawValue] = t }
+        return list.map { SongItem(id: $0.id.rawValue, title: $0.title, artist: $0.artistName, imageURL: a.imageURL) }
+    }
+
+    private func itunesAlbumTracks(_ a: CatalogAlbum) async throws -> [SongItem] {
         let res = try await itunesGet("lookup", ["id": a.id, "entity": "song", "limit": "200"])
         return res.filter { $0.wrapperType == "track" }.sorted { ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0) }.compactMap { r in
             guard let id = r.trackId, let t = r.trackName else { return nil }
@@ -314,8 +430,19 @@ final class AppleMusicProvider: MusicProvider {
     /// Plays the album's songs in order, starting at `start` when given.
     func play(album songs: [SongItem], start: SongItem?) async -> String? {
         guard !songs.isEmpty else { return "No songs to play." }
+        let list = songs.compactMap { trackCache[$0.id] }
+        if list.count == songs.count {
+            do {
+                useMP = false; mp.stop()
+                let first = list.first(where: { $0.id.rawValue == start?.id })
+                player.queue = ApplicationMusicPlayer.Queue(for: list, startingAt: first)
+                try await player.play()
+                publish()
+                return nil
+            } catch { return Self.playError }
+        }
         player.stop(); useMP = true
-        if MPMediaLibrary.authorizationStatus() == .notDetermined { _ = await withCheckedContinuation { c in MPMediaLibrary.requestAuthorization { c.resume(returning: $0) } } }
+        await Self.askMediaAccess()
         let d = MPMusicPlayerStoreQueueDescriptor(storeIDs: songs.map(\.id))
         if let start { d.startItemID = start.id }
         mp.setQueue(with: d)
@@ -324,9 +451,16 @@ final class AppleMusicProvider: MusicProvider {
         return nil
     }
 
+    private nonisolated static func askMediaAccess() async {
+        guard MPMediaLibrary.authorizationStatus() == .notDetermined else { return }
+        _ = await withCheckedContinuation { c in MPMediaLibrary.requestAuthorization { c.resume(returning: $0) } }
+    }
+
     private func startPolling() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.publish() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.publish() }
+        }
     }
 
     private func publish() {
@@ -340,7 +474,8 @@ final class AppleMusicProvider: MusicProvider {
                 let key = it.playbackStoreID
                 let m = itunes[key]
                 st.track = Track(id: key, title: m?.title ?? (it.title ?? ""), artist: m?.artist ?? (it.artist ?? ""),
-                                 album: m?.album ?? (it.albumTitle ?? ""), artworkURL: m?.art,
+                                 album: m?.album ?? (it.albumTitle ?? ""),
+                                 artworkURL: m?.art ?? songCache[key]?.artwork?.url(width: 1200, height: 1200),
                                  duration: it.playbackDuration > 0 ? it.playbackDuration : (m?.dur ?? 0))
             }
             onState?(st)

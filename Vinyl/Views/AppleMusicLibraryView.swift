@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Apple Music library browser: tap a playlist/album to see its songs, search the catalog, play inside Lunara's own player.
+/// Apple Music library browser: tap a playlist/album to see its songs, search the catalog, browse the charts, play inside Lunara's own player.
 /// `-demo` shows stub rows and never touches MusicKit (it does not work in the simulator).
 struct AppleMusicLibraryView: View {
     @ObservedObject var m: PlayerModel
@@ -9,7 +9,7 @@ struct AppleMusicLibraryView: View {
     @State private var query = UserDefaults.standard.string(forKey: "amquery") ?? ""   // `-amquery x` for CI shots
     @State private var selected: AMItem?
     @State private var results = AMSearch()
-    @State private var chart: [CatalogAlbum] = []
+    @State private var charts = AMCharts()
     @State private var album: CatalogAlbum?
     @State private var artist: AMArtist?
     @State private var searching = false
@@ -27,19 +27,26 @@ struct AppleMusicLibraryView: View {
                 if loading { ProgressView() }
                 else if shown.isEmpty { Text(items.isEmpty ? "Your Apple Music library is empty, or access failed." : "No match.").foregroundStyle(.secondary) }
                 if query.isEmpty {
-                    if !chart.isEmpty {
-                        Section("Top albums") {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 14) { ForEach(chart) { a in
-                                    Button { album = a } label: {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            ArtThumb(url: a.imageURL, artwork: nil, size: 110)
-                                            Text(a.title).font(.caption.bold()).lineLimit(1)
-                                            Text(a.artist).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                        }.frame(width: 110, alignment: .leading)
-                                    }.buttonStyle(.plain)
-                                } }
-                            }.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    if !charts.albums.isEmpty {
+                        chartSection("Top albums") {
+                            ForEach(charts.albums) { a in
+                                Button { album = a } label: { chartCard(a.title, a.artist, a.imageURL) }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !charts.songs.isEmpty {
+                        chartSection("Top songs") {
+                            ForEach(charts.songs) { s in
+                                Button { Task { await playSong(s) } } label: { chartCard(s.title, s.artist, s.imageURL) }
+                                    .buttonStyle(.plain).queueActions(m, s)
+                            }
+                        }
+                    }
+                    if !charts.playlists.isEmpty {
+                        chartSection("Top playlists") {
+                            ForEach(charts.playlists) { p in
+                                Button { selected = p } label: { chartCard(p.name, p.subtitle, p.imageURL) }.buttonStyle(.plain)
+                            }
                         }
                     }
                 } else {
@@ -115,6 +122,23 @@ struct AppleMusicLibraryView: View {
         .preferredColorScheme(.dark)
     }
 
+    private func chartSection<Cards: View>(_ title: String, @ViewBuilder cards: () -> Cards) -> some View {
+        let row = cards()
+        return Section(title) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) { row }
+            }.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        }
+    }
+
+    private func chartCard(_ title: String, _ subtitle: String, _ url: URL?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ArtThumb(url: url, artwork: nil, size: 110)
+            Text(title).font(.caption.bold()).lineLimit(1)
+            Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }.frame(width: 110, alignment: .leading)
+    }
+
     func load() async {
         defer { loading = false }
         if demo {
@@ -122,13 +146,13 @@ struct AppleMusicLibraryView: View {
                      AMItem(id: "2", name: "Late Night Drive", subtitle: "Playlist", imageURL: nil, isAlbum: false),
                      AMItem(id: "3", name: "Debí Tirar Más Fotos", subtitle: "Bad Bunny", imageURL: nil, isAlbum: true),
                      AMItem(id: "4", name: "Random Access Memories", subtitle: "Daft Punk", imageURL: nil, isAlbum: true)]
-            chart = CatalogService.demoAlbums
+            charts = AMCharts(albums: CatalogService.demoAlbums, songs: DemoSongs.all, playlists: Array(items.prefix(2)))
             if CommandLine.arguments.contains("-amtracks") { selected = items.first }
             return
         }
-        Task { chart = (try? await m.appleMusic?.topAlbums()) ?? [] }
+        Task { if let am = m.appleMusic, let c = try? await am.topCharts() { charts = c } }
         do { items = try await m.appleMusic?.library() ?? [] }
-        catch { message = "Couldn't load your library: \(error.localizedDescription)" }
+        catch { message = "Couldn't load your library." }
     }
 
     func playSong(_ s: SongItem) async {
@@ -144,7 +168,10 @@ struct AppleMusicLibraryView: View {
         searching = true; defer { searching = false }
         if demo { results = AMSearch(songs: DemoSongs.all, albums: CatalogService.demoAlbums, artists: [AMArtist(id: "1", name: "Demo Artist")]); return }
         do { results = try await m.appleMusic?.searchAll(q) ?? AMSearch(); searchError = nil }
-        catch { results = AMSearch(); searchError = "Apple Music search failed: \(error.localizedDescription)" }
+        catch {
+            guard !Task.isCancelled else { return }
+            results = AMSearch(); searchError = "Search failed. Check your connection."
+        }
     }
 }
 

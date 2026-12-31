@@ -22,8 +22,6 @@ final class LyricsAndSidesTests: XCTestCase {
         let odd = AlbumSides.split(Array(1...9)); XCTAssertEqual(odd.a.count, 5); XCTAssertEqual(odd.b, [6, 7, 8, 9])
     }
     func testTrackActionsIDs() {
-        XCTAssertEqual(TrackActions.spotifyURI("4uLU6hMCjMI75M1A2tKUQC"), "spotify:track:4uLU6hMCjMI75M1A2tKUQC")
-        XCTAssertNil(TrackActions.spotifyURI("Title|Artist"))
         XCTAssertTrue(TrackActions.isStoreID("1440857781")); XCTAssertFalse(TrackActions.isStoreID("abc"))
     }
 }

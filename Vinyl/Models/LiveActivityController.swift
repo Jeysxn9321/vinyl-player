@@ -31,8 +31,7 @@ import WidgetKit
             current = act
             Task { await act.update(content) }
         } else {
-            let provider = s.provider == .appleMusic ? "Apple Music" : "Spotify"
-            current = try? Activity.request(attributes: LunaraActivityAttributes(provider: provider), content: content)
+            current = try? Activity.request(attributes: LunaraActivityAttributes(provider: "Apple Music"), content: content)
         }
     }
 

@@ -13,8 +13,10 @@ import Combine
     /// What the disc label shows: a chosen vinyl/custom artwork if any, otherwise the streaming cover.
     var discLabel: UIImage? { artwork.label ?? art }
 
-    init() { artBag = artwork.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() } }
-
+    init() {
+        LegacyCleanup.run()
+        artBag = artwork.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
 
     // MARK: Sleep timer
     /// Wall-clock deadline. The app is suspended when the screen locks, so a timer cannot fire then: while one is armed the
@@ -51,18 +53,7 @@ import Combine
     }
     func saveCurrent() async {
         guard let t = state.track else { return }
-        var err: String?
-        if provider?.kind == .spotify {
-            if let uri = TrackActions.spotifyURI(t.id) {
-                err = await spotify?.save(uri: uri)
-                // An older login lacks the new permission: sign in again once (the user tapped save), then retry.
-                if let e = err, e.contains("Reconnect") {
-                    flash("Spotify needs one more permission. Signing in again…")
-                    if await reauthorizeSpotify() { err = await spotify?.save(uri: uri) }
-                }
-            } else { err = "This item has no Spotify track ID (local file?)." }
-        } else { err = await TrackActions.addToAppleLibrary(t.id) }
-        if let err { flash(err) } else { saved.insert(t.id); flash(provider?.kind == .spotify ? "Saved to Liked Songs" : "Added to your library") }
+        if let err = await TrackActions.addToAppleLibrary(t.id) { flash(err) } else { saved.insert(t.id); flash("Added to your library") }
     }
 
     private var artTask: Task<Void, Never>?
@@ -78,7 +69,7 @@ import Combine
         else if s.track == nil { artwork.albumChanged(artist: "", album: "") }
         artTask?.cancel()
         guard let u = s.track?.artworkURL else {
-            // No artwork for this item (local file, episode): don't keep the previous cover.
+            // No artwork for this item (e.g. a local file): don't keep the previous cover.
             if s.track != nil || art != nil { withAnimation(.easeInOut(duration: 0.6)) { art = nil; tint = Color(white: 0.06) } }
             return
         }
@@ -118,51 +109,23 @@ import Combine
         return Color(red: Double(px[0]) / 255 * 0.22, green: Double(px[1]) / 255 * 0.22, blue: Double(px[2]) / 255 * 0.22)
     }
 
-    /// Providers that are signed in. `provider` is the one driving the player; the others stay connected and can be switched to.
-    @Published private(set) var connected: [ProviderKind: MusicProvider] = [:]
-    private var lastStates: [ProviderKind: MusicState] = [:]
-    private static let connectedKey = "connectedProviders"
-
     private func wire(_ p: MusicProvider) {
         p.onState = { [weak self] s in Task { @MainActor in
             guard let self else { return }
-            self.lastStates[p.kind] = s
             if self.provider === p || (self.provider == nil && self.busy) { self.apply(s) }
         } }
     }
-    private func persist() {
-        UserDefaults.standard.set(connected.keys.map(\.rawValue), forKey: Self.connectedKey)
-        if let k = provider?.kind { UserDefaults.standard.set(k.rawValue, forKey: Pref.lastProvider) }
-        else { UserDefaults.standard.removeObject(forKey: Pref.lastProvider) }
-    }
 
-    /// Signs in to `p` and makes it the active source. A provider that was already active is paused, not disconnected.
+    /// Asks for Apple Music access and makes it the source.
     func connect(_ p: MusicProvider) async {
         guard !busy else { return }   // ignore double taps and taps while a restore runs
         busy = true; defer { busy = false }
         wire(p)
         do {
             try await p.authorize()
-            let old = provider
-            connected[p.kind] = p
-            if let old, old !== p { await old.pause() }
             provider = p; error = nil
-            if old != nil, old !== p { apply(lastStates[p.kind] ?? MusicState(provider: p.kind)) }
-            persist()
+            UserDefaults.standard.set(p.kind.rawValue, forKey: Pref.lastProvider)
         } catch { self.error = error.localizedDescription }
-    }
-
-    /// Makes an already connected provider the active one, or starts signing in if it is not connected yet.
-    func switchTo(_ kind: ProviderKind) async {
-        if provider?.kind == kind { return }
-        if let p = connected[kind] {
-            await provider?.pause()
-            provider = p
-            apply(lastStates[kind] ?? MusicState(provider: kind))
-            persist()
-        } else {
-            await connect(kind == .spotify ? SpotifyProvider() : AppleMusicProvider())
-        }
     }
 
     /// Called when the tint setting flips so it applies to the current record immediately.
@@ -171,56 +134,22 @@ import Combine
         withAnimation(.easeInOut(duration: 0.4)) { tint = (on && art != nil) ? Self.discTint(art!) : Color(white: 0.06) }
     }
 
-    var spotify: SpotifyProvider? { provider as? SpotifyProvider }
     var appleMusic: AppleMusicProvider? { provider as? AppleMusicProvider }
 
-    /// Signs in again on the same provider (needed when the saved token lacks the playlist scopes).
-    /// A cancel or failure leaves the existing login untouched.
-    func reauthorizeSpotify() async -> Bool {
-        guard let sp = spotify else { return false }
-        return (try? await sp.authorize()) != nil
-    }
-
-    /// Signs out of one provider. If it was the active one and another is connected, that one takes over.
-    func disconnect(_ kind: ProviderKind) {
-        guard let p = connected[kind] else { return }
+    func disconnect() {
+        guard let p = provider else { return }
         p.onState = nil; p.disconnect()
-        connected[kind] = nil; lastStates[kind] = nil
-        if provider === p {
-            if let next = connected.values.first {
-                provider = next; apply(lastStates[next.kind] ?? MusicState(provider: next.kind))
-            } else {
-                LiveActivityController.end()
-                provider = nil; artTask?.cancel(); art = nil; tint = Color(white: 0.06); state = MusicState()
-            }
-        }
-        persist()
+        LiveActivityController.end()
+        provider = nil; artTask?.cancel(); art = nil; tint = Color(white: 0.06); state = MusicState()
+        UserDefaults.standard.removeObject(forKey: Pref.lastProvider)
     }
-    func disconnect() { if let k = provider?.kind { disconnect(k) } }
 
-    /// Silent reconnect on launch of every saved provider. Falls back to onboarding if none comes back.
+    /// Silent reconnect on launch. Stays on the welcome screen, without an error, if it cannot.
     func restore() async {
-        let d = UserDefaults.standard
-        guard !busy, provider == nil else { return }
-        var kinds = (d.stringArray(forKey: Self.connectedKey) ?? []).compactMap(ProviderKind.init(rawValue:))
-        let last = d.string(forKey: Pref.lastProvider).flatMap(ProviderKind.init(rawValue:))
-        if let last, !kinds.contains(last) { kinds.append(last) }
-        guard !kinds.isEmpty else { return }
-        busy = true; defer { busy = false }
-        for kind in kinds {
-            let p: MusicProvider = kind == .spotify ? SpotifyProvider() : AppleMusicProvider()
-            wire(p)
-            do {
-                if let sp = p as? SpotifyProvider { try await sp.restore() } else { try await p.authorize() }
-                connected[kind] = p
-                if provider == nil || kind == last { provider = p }
-            } catch {
-                // Only forget the provider when access was really refused, not when offline or on a server error.
-                if !(error is MusicError) { connected[kind] = p; if provider == nil { provider = p } }
-            }
-        }
-        if let a = provider, let s = lastStates[a.kind] { apply(s) }
-        persist()
+        guard !busy, provider == nil,
+              UserDefaults.standard.string(forKey: Pref.lastProvider) == ProviderKind.appleMusic.rawValue else { return }
+        await connect(AppleMusicProvider())
+        error = nil
     }
 }
 
@@ -229,7 +158,6 @@ struct PlayerView: View {
     @State private var showControls = !CommandLine.arguments.contains("-hidden")
     @State private var hideTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showBrowser = CommandLine.arguments.contains("-browser")
     @State private var showQueue = CommandLine.arguments.contains("-queue")
     @State private var showAM = CommandLine.arguments.contains("-ambrowser")
     @State private var showSettings = CommandLine.arguments.contains("-settings")
@@ -284,7 +212,6 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: .discogsChanged)) { _ in m.artwork.reloadProviders() }
         .onChange(of: autoHide) { _, on in if on { reveal() } else { hideTask?.cancel(); showControls = true } }
         .sheet(isPresented: $showSettings) { SettingsView(m: m) }
-        .sheet(isPresented: $showBrowser) { PlaylistsView(m: m) }
         .sheet(isPresented: $showQueue) { QueueView(m: m) }
         .sheet(isPresented: $showAM) { AppleMusicLibraryView(m: m) }
         .fullScreenCover(isPresented: $showLyrics) { LyricsView(m: m) }
@@ -418,7 +345,6 @@ struct PlayerView: View {
     func discTapped() {
         guard m.state.track == nil else { return }
         if m.appleMusic != nil { showAM = true }
-        else if m.spotify != nil { showBrowser = true }
         else { showSettings = true }
     }
 
@@ -491,10 +417,8 @@ struct PlayerView: View {
     }
 
     var pillText: String {
-        let spotify = (m.provider?.kind ?? m.state.provider) == .spotify
-        let name = spotify ? "Spotify" : "Apple Music"
         // state.provider is only set once the provider has actually answered.
-        return m.state.provider == nil ? "Connecting to \(name)" : (spotify ? "Nothing playing. Press play in Spotify" : "Apple Music connected. Pick something from the library button")
+        return m.state.provider == nil ? "Connecting to Apple Music" : "Apple Music connected. Pick something from the library button"
     }
 
     /// Controls fade out like the reference video; a tap brings them back for a few seconds.
@@ -511,29 +435,26 @@ struct PlayerView: View {
     func openArtist() {
         guard let t = m.state.track, !t.artist.isEmpty else { return }
         reveal()
-        catalog = CatalogTarget(kind: .artist, artist: t.artist, artistID: t.artistID)
+        catalog = CatalogTarget(kind: .artist, artist: t.artist)
     }
     func openAlbum() {
         guard let t = m.state.track, !t.album.isEmpty else { return }
         reveal()
-        catalog = CatalogTarget(kind: .album, artist: t.artist, album: t.album, artistID: t.artistID, albumID: t.albumID)
+        catalog = CatalogTarget(kind: .album, artist: t.artist, album: t.album, songID: t.id)
     }
 
-    /// Library / queue / playlists / settings icons.
+    /// Library / queue / settings icons.
     var utilityRow: some View {
         HStack(spacing: 28) {
             Spacer()
-            if m.appleMusic != nil || CommandLine.arguments.contains("-ambrowser") {
+            if showsLibraryButton {
                 Button { showAM = true } label: { utilIcon("square.stack") }.accessibilityLabel("Library")
-            }
-            if m.spotify != nil || (CommandLine.arguments.contains("-demo") && !CommandLine.arguments.contains("-ambrowser")) {
-                Button { showBrowser = true } label: { utilIcon("square.stack") }.accessibilityLabel("Playlists")
             }
             Button { showSettings = true } label: { utilIcon("gearshape") }.accessibilityLabel("Settings")
             Button { showQueue = true } label: { utilIcon("list.bullet") }.accessibilityLabel("Queue")
             Menu {
                 Button { Task { await m.saveCurrent() } } label: {
-                    Label(m.provider?.kind == .spotify ? "Save to Liked Songs" : "Add to Apple Music library", systemImage: "heart")
+                    Label("Add to Apple Music library", systemImage: "heart")
                 }
                 Button { showAddToPlaylist = true } label: { Label("Add to playlist…", systemImage: "text.badge.plus") }
             } label: { utilIcon(m.state.track.map { m.saved.contains($0.id) } == true ? "heart.fill" : "heart") }
@@ -547,13 +468,14 @@ struct PlayerView: View {
                 ForEach([5, 15, 30, 45, 60], id: \.self) { n in Button("\(n) minutes") { m.setSleep(minutes: n); reveal() } }
                 Text("Keeps the screen on until it ends")
             } label: { utilIcon(m.sleepDeadline == nil ? "moon.zzz" : "moon.zzz.fill") }.accessibilityLabel("Sleep timer")
-            if m.provider?.kind != .spotify {
-                AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
-            }
+            AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
             Button { showArtwork = true } label: { utilIcon("opticaldisc") }.accessibilityLabel("Vinyl artwork")
             Spacer()
         }
         .opacity(showControls ? 1 : 0).allowsHitTesting(showControls)
+    }
+    private var showsLibraryButton: Bool {
+        m.appleMusic != nil || CommandLine.arguments.contains("-demo") || CommandLine.arguments.contains("-ambrowser")
     }
     func modeIcon(_ n: String, on: Bool) -> some View {
         Image(systemName: n).font(.system(size: 20, weight: .semibold))
@@ -580,15 +502,10 @@ struct PlayerView: View {
             Spacer()
             btn("backward.fill", "Previous") { await m.provider?.previous() }
             btn("forward.fill", "Next") { await m.provider?.next() }
-            if m.appleMusic != nil || CommandLine.arguments.contains("-ambrowser") {
+            if showsLibraryButton {
                 Button { showAM = true } label: {
                     Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
                 }.accessibilityLabel("Library")
-            }
-            if m.spotify != nil || (CommandLine.arguments.contains("-demo") && !CommandLine.arguments.contains("-ambrowser")) {
-                Button { showBrowser = true } label: {
-                    Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel("Playlists")
             }
             Button { showSettings = true } label: {
                 Image(systemName: "gearshape").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
@@ -624,15 +541,10 @@ struct PlayerView: View {
                             .accessibilityLabel("Repeat")
                     }
                     HStack(spacing: 20) {
-                        if m.appleMusic != nil || CommandLine.arguments.contains("-ambrowser") {
+                        if showsLibraryButton {
                             Button { showAM = true } label: {
                                 Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
                             }.accessibilityLabel("Library")
-                        }
-                        if m.spotify != nil || (CommandLine.arguments.contains("-demo") && !CommandLine.arguments.contains("-ambrowser")) {
-                            Button { showBrowser = true } label: {
-                                Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                            }.accessibilityLabel("Playlists")
                         }
                         Button { showSettings = true } label: {
                             Image(systemName: "gearshape").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)

@@ -55,18 +55,16 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Playback") {
-                    ForEach([ProviderKind.appleMusic, .spotify], id: \.rawValue) { k in
-                        let name = k == .spotify ? "Spotify" : "Apple Music"
-                        let on = m.connected[k] != nil
-                        let active = m.provider?.kind == k
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(name)
-                                Text(active ? "Playing from here" : (on ? "Connected" : "Not connected")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if !active { Button(on ? "Use" : "Connect") { Task { await m.switchTo(k); if m.provider?.kind == k { dismiss() } } }.buttonStyle(.bordered) }
-                            if on { Button("Disconnect", role: .destructive) { m.disconnect(k); if m.provider == nil { dismiss() } }.buttonStyle(.borderless) }
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("Apple Music")
+                            Text(m.appleMusic == nil ? "Not connected" : "Connected").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if m.appleMusic == nil {
+                            Button("Connect") { Task { await m.connect(AppleMusicProvider()); if m.provider != nil { dismiss() } } }.buttonStyle(.bordered)
+                        } else {
+                            Button("Disconnect", role: .destructive) { m.disconnect(); dismiss() }.buttonStyle(.borderless)
                         }
                     }
                 }
@@ -133,7 +131,7 @@ struct SettingsView: View {
                     TextField("Discogs proxy URL (optional)", text: $discogsProxy)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                 } header: { Text("Vinyl artwork") } footer: {
-                    Text("Looks up the album on MusicBrainz and the Cover Art Archive when a song plays. Discogs is off until you sign in at discogs.com, create a personal access token (Settings, Developers) and paste it here. The app ships no key: your token stays in this device's Keychain and is only sent to Discogs. Or use your own proxy (backend/discogs-proxy). Discogs images are never labelled as verified discs, and this has not been run against Discogs yet.")
+                    Text("Looks up the album on MusicBrainz and the Cover Art Archive when a song plays. Discogs is off until you sign in at discogs.com, create a personal access token (Settings, Developers) and paste it here. The app ships no key: your token stays in this device's Keychain and is only sent to Discogs. Or use your own proxy (backend/discogs-proxy). Discogs images are never labelled as verified discs.")
                 }
                 Section {
                     Text("Add the “Lunara collection” widget, touch and hold it, choose Edit Widget, tap an album slot and search by album or artist name. Pick up to 6 from the Apple Music catalog; each slot stores that exact album.")
@@ -141,7 +139,6 @@ struct SettingsView: View {
                     Text(SharedStore.available ? "Last-played widget: shared storage available." : "Last-played widget: unavailable on this install (no App Group), so it stays empty.")
                         .font(.caption).foregroundStyle(SharedStore.available ? Color.secondary : Color.orange)
                 } header: { Text("Widgets") } footer: {
-                    Text("Not tested on a device yet.")
                 }
                 Section("Effects") {
                     Toggle("Light sheen", isOn: $sheen)
@@ -154,7 +151,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("About") {
-                    Text("Spotify needs Premium and an active device. Apple Music plays only what you start in this app.")
+                    Text("Apple Music plays only what you start in this app.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

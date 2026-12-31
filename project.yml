@@ -16,10 +16,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSAppleMusicUsageDescription: Vinyl shows and controls your Apple Music playback.
-        CFBundleURLTypes:
-          - CFBundleURLSchemes: [vinylplayer]
-        LSApplicationQueriesSchemes: [spotify]
+        NSAppleMusicUsageDescription: Lunara plays music from your Apple Music library and the Apple Music catalogue.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         ALTAppGroups: [group.app.atrium.lunara]

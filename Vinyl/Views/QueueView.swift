@@ -1,18 +1,15 @@
 import SwiftUI
 
-/// "Up next" list. Tapping a row jumps there: Spotify by skipping forward that many tracks (keeps the context),
-/// Apple Music by selecting the queue entry.
+/// "Up next" list. Tapping a row jumps there.
 struct QueueView: View {
     @ObservedObject var m: PlayerModel
     @Environment(\.dismiss) private var dismiss
-    @State private var queue: SpotifyProvider.Queue?
-    @State private var message: String?
+    @State private var queue: PlayQueue?
     private var demo: Bool { CommandLine.arguments.contains("-demo") }
 
     var body: some View {
         NavigationStack {
             List {
-                if let message { Text(message).foregroundStyle(.orange) }
                 if let now = queue?.now {
                     Section("Now playing") { row(now) }
                 }
@@ -29,7 +26,7 @@ struct QueueView: View {
         .preferredColorScheme(.dark)
     }
 
-    func row(_ i: SpotifyProvider.QueueItem) -> some View {
+    func row(_ i: QueueItem) -> some View {
         HStack(spacing: 12) {
             ArtThumb(url: i.imageURL, artwork: i.artwork, size: 44)
             VStack(alignment: .leading, spacing: 2) {
@@ -39,10 +36,9 @@ struct QueueView: View {
         }
     }
 
-    func jump(_ i: SpotifyProvider.QueueItem) async {
+    func jump(_ i: QueueItem) async {
         if demo { dismiss(); return }
         if let am = m.appleMusic { await am.jump(toRow: i.id, from: queue?.now?.id ?? 0) }
-        else { await m.spotify?.skip(forward: i.id) }
         dismiss()
     }
 
@@ -53,9 +49,6 @@ struct QueueView: View {
                           upNext: names.enumerated().map { .init(id: $0.offset + 1, title: $0.element, subtitle: "Demo Artist", imageURL: nil) })
             return
         }
-        if let am = m.appleMusic { queue = am.queue(); message = nil; return }
-        do { queue = try await m.spotify?.queue(); message = nil }
-        catch SpotifyProvider.BrowseError.needsReconnect { message = "Spotify refused the queue request. Try Reconnect from Playlists." }
-        catch { message = "Couldn't load the queue." }
+        queue = m.appleMusic?.queue()
     }
 }

@@ -3,8 +3,8 @@ import SwiftUI
 import Translation
 #endif
 
-/// Lyrics from LRCLIB (https://lrclib.net), a free community database. Neither Spotify nor Apple Music gives third-party
-/// apps their lyrics, so a song missing from LRCLIB simply has none here. Time-synced when LRCLIB has timestamps.
+/// Lyrics from LRCLIB (https://lrclib.net), a free community database. Apple Music does not give third-party
+/// apps its lyrics, so a song missing from LRCLIB simply has none here. Time-synced when LRCLIB has timestamps.
 struct LyricLine: Identifiable, Equatable {
     let id: Int
     var time: TimeInterval?
@@ -209,7 +209,7 @@ struct LyricsView: View {
         if let result {
             switch result {
             case .instrumental: note("Instrumental")
-            case .none: note("No lyrics found for this song.\nLyrics come from LRCLIB; neither Spotify nor Apple Music share theirs with other apps.")
+            case .none: note("No lyrics found for this song.\nLyrics come from LRCLIB.")
             case .lines(let lines, let synced): lyrics(lines, synced: synced)
             }
         } else if failed { note("Couldn't reach the lyrics service. Check your connection.") }

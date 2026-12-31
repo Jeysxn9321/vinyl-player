@@ -15,17 +15,15 @@ struct CatalogTarget: Identifiable {
     var kind: Kind
     var artist: String
     var album: String = ""
-    var artistID: String? = nil
-    var albumID: String? = nil
+    /// Apple Music ID of the playing song, used to open its exact album.
+    var songID: String? = nil
     var id: String { "\(kind)|\(artist)|\(album)" }
 }
 
-/// Routes catalog lookups to whichever service is connected. `-demo` uses stub data and never touches the network.
+/// Catalog lookups through Apple Music. `-demo` uses stub data and never touches the network.
 @MainActor struct CatalogService {
     let m: PlayerModel
     var demo: Bool { CommandLine.arguments.contains("-demo") }
-    private var spotify: SpotifyProvider? { m.provider?.kind == .appleMusic ? nil : m.spotify }
-    private var apple: AppleMusicProvider? { m.provider?.kind == .spotify ? nil : m.appleMusic }
 
     static let demoAlbums = [
         CatalogAlbum(id: "a1", title: "Demo Album", artist: "Demo Artist", year: "2024", imageURL: nil),
@@ -35,28 +33,21 @@ struct CatalogTarget: Identifiable {
 
     func albums(artist: String, id: String?) async throws -> [CatalogAlbum] {
         if demo { return Self.demoAlbums }
-        if let s = spotify { return try await s.artistAlbums(name: artist, id: id) }
-        if let a = apple { return try await a.artistAlbums(name: artist, id: id) }
-        return []
+        return try await m.appleMusic?.artistAlbums(name: artist, id: id) ?? []
     }
-    func resolve(album: String, artist: String, id: String?) async throws -> CatalogAlbum? {
+    func resolve(album: String, artist: String, songID: String?) async throws -> CatalogAlbum? {
         if demo { return Self.demoAlbums[0] }
-        if let s = spotify { return try await s.findAlbum(title: album, artist: artist, id: id) }
-        if let a = apple { return try await a.findAlbum(title: album, artist: artist, id: id) }
-        return nil
+        return try await m.appleMusic?.findAlbum(title: album, artist: artist, songID: songID)
     }
     func tracks(_ album: CatalogAlbum) async throws -> [SongItem] {
         if demo { return DemoSongs.all }
-        if let s = spotify { return try await s.albumTracks(album) }
-        if let a = apple { return try await a.albumTracks(album) }
-        return []
+        return try await m.appleMusic?.albumTracks(album) ?? []
     }
     /// Returns an error message, or nil on success.
     func play(_ album: CatalogAlbum, songs: [SongItem], start: SongItem?) async -> String? {
         if demo { return nil }
-        if let s = spotify { return await s.play(album: album, start: start) }
-        if let a = apple { return await a.play(album: songs, start: start) }
-        return "Connect Spotify or Apple Music first."
+        guard let a = m.appleMusic else { return "Connect Apple Music first." }
+        return await a.play(album: songs, start: start)
     }
 }
 
@@ -117,12 +108,8 @@ struct CatalogView: View {
         defer { loading = false }
         let svc = CatalogService(m: m)
         do {
-            if target.kind == .artist { albums = try await svc.albums(artist: target.artist, id: target.artistID) }
-            else { single = try await svc.resolve(album: target.album, artist: target.artist, id: target.albumID) }
-        } catch SpotifyProvider.BrowseError.needsReconnect {
-            message = "Spotify needs a fresh sign-in. Use Reconnect in Settings."
-        } catch SpotifyProvider.BrowseError.forbidden {
-            message = "Spotify refused this request for your account."
+            if target.kind == .artist { albums = try await svc.albums(artist: target.artist, id: nil) }
+            else { single = try await svc.resolve(album: target.album, artist: target.artist, songID: target.songID) }
         } catch { message = "Couldn't load this. Check your connection." }
     }
 }

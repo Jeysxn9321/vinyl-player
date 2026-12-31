@@ -1,7 +1,7 @@
 import SwiftUI
 import MusicKit
 
-/// One playable song row, shared by the Spotify and Apple Music browsers. `id` is the service's own ID (Spotify: URI).
+/// One playable song row, used by search, charts and album pages. `id` is the Apple Music ID.
 struct SongItem: Identifiable, Hashable {
     var id: String
     var title: String
@@ -43,7 +43,7 @@ struct SongRow: View {
     }
 }
 
-/// Stub rows for `-demo` (CI screenshots); the demo path never calls Spotify or MusicKit.
+/// Stub rows for `-demo` (CI screenshots); the demo path never calls MusicKit.
 enum DemoSongs {
     static let all: [SongItem] = [
         .init(id: "d1", title: "Family Matters", artist: "Demo Artist", imageURL: nil),
@@ -54,54 +54,7 @@ enum DemoSongs {
     ]
 }
 
-/// Tracks of one Spotify playlist; tap a song to play it inside its playlist.
-struct SpotifyTracksView: View {
-    @ObservedObject var m: PlayerModel
-    let playlist: SpotifyProvider.Playlist
-    var onPlayed: () -> Void
-    @State private var songs: [SongItem] = []
-    @State private var loading = true
-    @State private var message: String?
-    @State private var note: String?
-    private var demo: Bool { CommandLine.arguments.contains("-demo") }
-
-    var body: some View {
-        List {
-            Button { Task { await playAll() } } label: { Label("Play playlist", systemImage: "play.circle.fill") }
-            if let message { Text(message).foregroundStyle(.orange) }
-            if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-            if loading { ProgressView() }
-            ForEach(songs) { s in
-                Button { Task { await play(s) } } label: { SongRow(s: s) }.buttonStyle(.plain).queueActions(m, s)
-            }
-        }
-        .navigationTitle(playlist.name).navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
-    }
-
-    func load() async {
-        defer { loading = false }
-        if demo { songs = DemoSongs.all; return }
-        do {
-            songs = try await m.spotify?.tracks(playlistID: playlist.id) ?? []
-            if songs.isEmpty { note = "This playlist is empty." }
-        } catch SpotifyProvider.BrowseError.forbidden {
-            note = "Spotify only lets Lunara list the songs of playlists you own. You can still play the whole playlist."
-        } catch SpotifyProvider.BrowseError.needsReconnect {
-            note = "Spotify needs a fresh sign-in. Go back and use Reconnect."
-        } catch { message = "Couldn't load the songs. Check your connection." }
-    }
-    func play(_ s: SongItem) async {
-        if demo { onPlayed(); return }
-        if let e = await m.spotify?.play(uri: s.id, context: playlist.uri) { message = e } else { onPlayed() }
-    }
-    func playAll() async {
-        if demo { onPlayed(); return }
-        if let e = await m.spotify?.play(contextURI: playlist.uri) { message = e } else { onPlayed() }
-    }
-}
-
-/// Tracks of one Apple Music library playlist or album.
+/// Tracks of one Apple Music playlist or library album.
 struct AMTracksView: View {
     @ObservedObject var m: PlayerModel
     let item: AMItem
@@ -129,7 +82,7 @@ struct AMTracksView: View {
         defer { loading = false }
         if demo { songs = DemoSongs.all; return }
         do { songs = try await m.appleMusic?.tracks(of: item) ?? [] }
-        catch { message = "Couldn't load the songs: \(error.localizedDescription)" }
+        catch { message = "Couldn't load the songs. Check your connection." }
     }
     func play(_ s: SongItem) async {
         if demo { onPlayed(); return }

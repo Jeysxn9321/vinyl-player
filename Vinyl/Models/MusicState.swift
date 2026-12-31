@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-enum ProviderKind: String, Codable { case spotify, appleMusic }
+enum ProviderKind: String { case appleMusic }
 
 struct Track: Equatable {
     var id: String
@@ -10,9 +10,6 @@ struct Track: Equatable {
     var album: String
     var artworkURL: URL?
     var duration: TimeInterval
-    /// Spotify only: used to open the exact artist/album. Other providers search by name.
-    var artistID: String? = nil
-    var albumID: String? = nil
 }
 
 enum RepeatMode: String { case off, all, one
@@ -28,7 +25,7 @@ struct MusicState: Equatable {
     var provider: ProviderKind?
 }
 
-protocol MusicProvider: AnyObject {
+@MainActor protocol MusicProvider: AnyObject {
     var kind: ProviderKind { get }
     var onState: ((MusicState) -> Void)? { get set }
     func authorize() async throws
@@ -43,11 +40,11 @@ protocol MusicProvider: AnyObject {
 }
 
 enum MusicError: LocalizedError {
-    case denied, notConfigured(String)
+    case denied, unavailable
     var errorDescription: String? {
         switch self {
         case .denied: return "Access was denied."
-        case .notConfigured(let s): return s
+        case .unavailable: return "Not available."
         }
     }
 }

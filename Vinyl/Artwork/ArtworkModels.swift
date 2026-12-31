@@ -3,7 +3,7 @@ import Foundation
 /// What a piece of artwork is. Only `.vinylLabel`, `.sideA` and `.sideB` are ever described as a disc label,
 /// and only when the source tagged the image as one (see `Verification`).
 enum ArtworkKind: String, Codable {
-    case streaming       // the cover Spotify / Apple Music give us
+    case streaming       // the cover Apple Music gives us
     case vinylLabel      // centre label of a physical vinyl release
     case sideA, sideB    // label of one side, when the source says so
     case edition         // cover or product photo of a vinyl edition (not a label)

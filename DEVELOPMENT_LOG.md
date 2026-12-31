@@ -36,3 +36,7 @@ Added the Live Activity extension, record patterns, effects and themes. Compiles
 - 11-25 (batch 1): sleep timer (keeps the screen on while armed because the app is suspended when locked), AirPlay button (Apple Music only), "Play next" / "Add to queue" from song rows. Reordering the queue was skipped: no verified safe API path.
 - 11-25 (batch 2): save to library / Liked Songs, add to playlist, lyrics romanisation (system) and translation (iOS 18 Translation framework). Spotify scopes extended, older logins must reconnect.
 - 11-25 (batch 3): estimated A/B sides in the album page (split by track count; labelled as an estimate), LRC parser fixed for CRLF and repeated timestamps, offline unit tests for the parser, side split and ID helpers.
+
+## 2026-12-31 (Apple Music only)
+- Removed Spotify (provider, playlist browser, `vinylplayer` URL scheme, settings and welcome-screen entries); leftover Keychain item and preference keys are deleted at launch. `Keychain` moved to `Models/Keychain.swift`, queue types to `Models/Catalog.swift`.
+- MusicKit is now the primary path for catalog search, artist, album and charts (new "Top songs" and "Top playlists" rows); iTunes Search / RSS only when a request fails. `AppleMusicProvider` is now `@MainActor`. Not compiled or run at the time of writing.
