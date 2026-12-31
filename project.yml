@@ -19,7 +19,9 @@ targets:
         NSAppleMusicUsageDescription: Lunara plays music from your Apple Music library and the Apple Music catalogue.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
-        ALTAppGroups: [group.app.atrium.lunara]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.atrium.lunara
+            CFBundleURLSchemes: [lunara]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: app.atrium.lunara
       MARKETING_VERSION: "0.1"
@@ -37,7 +39,6 @@ targets:
         CFBundleDisplayName: Lunara
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        ALTAppGroups: [group.app.atrium.lunara]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

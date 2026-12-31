@@ -1,5 +1,4 @@
 import SwiftUI
-import WidgetKit
 
 enum Pref {
     static let autoHide = "autoHideControls"
@@ -136,8 +135,6 @@ struct SettingsView: View {
                 Section {
                     Text("Add the “Lunara collection” widget, touch and hold it, choose Edit Widget, tap an album slot and search by album or artist name. Pick up to 6 from the Apple Music catalog; each slot stores that exact album.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Text(SharedStore.available ? "Last-played widget: shared storage available." : "Last-played widget: unavailable on this install (no App Group), so it stays empty.")
-                        .font(.caption).foregroundStyle(SharedStore.available ? Color.secondary : Color.orange)
                 } header: { Text("Widgets") }
                 Section("Effects") {
                     Toggle("Light sheen", isOn: $sheen)

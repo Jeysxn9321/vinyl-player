@@ -1,68 +1,11 @@
 import SwiftUI
-import Security
+import WidgetKit
 
 /// Folder shared between the app and the widget extension (App Group container).
-/// AltStore re-signs the app and rewrites the App Group ID (it adds the Apple team ID), so the declared ID may not be
-/// the real one. We try the likely spellings and use the first one the system actually grants a container for.
-/// If none works (no entitlement) `root` is nil and the widgets can only show their empty state: the app says so in Settings.
 enum SharedStore {
     static let declared = "group.app.atrium.lunara"
-
-    /// Team ID of the signing identity, read from the keychain access group the system assigns to this process.
-    static var teamID: String? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: "lunara.teamid",
-                                kSecAttrService as String: "lunara", kSecReturnAttributes as String: true]
-        var out: AnyObject?
-        var st = SecItemCopyMatching(q as CFDictionary, &out)
-        if st == errSecItemNotFound {
-            var a = q; a.removeValue(forKey: kSecReturnAttributes as String)
-            a[kSecValueData as String] = Data("x".utf8)
-            st = SecItemAdd(a as CFDictionary, nil)
-            if st == errSecSuccess || st == errSecDuplicateItem { st = SecItemCopyMatching(q as CFDictionary, &out) }
-        }
-        guard st == errSecSuccess, let d = out as? [String: Any], let g = d[kSecAttrAccessGroup as String] as? String else { return nil }
-        let t = g.split(separator: ".").first.map(String.init)
-        return (t?.count == 10) ? t : nil
-    }
-
-    /// Exact App Group IDs the signing profile granted, read from embedded.mobileprovision (present in sideloaded builds).
-    static var profileGroups: [String] {
-        guard let u = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let d = try? Data(contentsOf: u),
-              let a = d.range(of: Data("<?xml".utf8)), let b = d.range(of: Data("</plist>".utf8)),
-              let plist = try? PropertyListSerialization.propertyList(from: d[a.lowerBound..<b.upperBound], format: nil) as? [String: Any],
-              let ent = plist["Entitlements"] as? [String: Any] else { return [] }
-        return (ent["com.apple.security.application-groups"] as? [String]) ?? []
-    }
-
-    static var candidates: [String] {
-        var c: [String] = profileGroups
-        if let alt = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.first { c.append(alt) }
-        c.append(declared)
-        if let t = teamID {
-            c.append("group.\(t).app.atrium.lunara")
-            c.append("\(declared).\(t)")
-            c.append("group.\(t).\(declared)")
-        }
-        var seen = Set<String>()
-        return c.filter { seen.insert($0).inserted }
-    }
-
-    static let root: URL? = {
-        for g in candidates {
-            if let u = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: g) { return u }
-        }
-        return nil
-    }()
-
+    static let root: URL? = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: declared)
     static var available: Bool { root != nil }
-
-    /// Shown in Settings so a failure can be diagnosed without a Mac.
-    static var report: String {
-        let pg = profileGroups.isEmpty ? "none" : profileGroups.joined(separator: ", ")
-        let used = candidates.first { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil } ?? "nothing"
-        return ["profile groups: " + pg, "team: " + (teamID ?? "unknown"), "tried: " + String(candidates.count), "using: " + used].joined(separator: String(UnicodeScalar(10)))
-    }
 
     static func url(_ name: String) -> URL? { root?.appendingPathComponent(name) }
     static func read(_ name: String) -> Data? { url(name).flatMap { try? Data(contentsOf: $0) } }
@@ -70,6 +13,22 @@ enum SharedStore {
         guard let u = url(name) else { return false }
         if let d { return (try? d.write(to: u, options: .atomic)) != nil }
         try? FileManager.default.removeItem(at: u); return true
+    }
+}
+
+/// `lunara://album/<digits>`: what a tap on a collection widget record opens.
+enum LunaraLink {
+    private static func isAlbumID(_ s: String) -> Bool {
+        !s.isEmpty && s.count <= 20 && s.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+    static func album(_ id: String) -> URL? {
+        isAlbumID(id) ? URL(string: "lunara://album/" + id) : nil
+    }
+    static func albumID(from u: URL) -> String? {
+        guard u.scheme?.lowercased() == "lunara", u.host == "album", u.query == nil, u.fragment == nil else { return nil }
+        let parts = u.pathComponents.filter { $0 != "/" }
+        guard parts.count == 1, isAlbumID(parts[0]) else { return nil }
+        return parts[0]
     }
 }
 
@@ -119,15 +78,20 @@ struct CollectionWidgetView: View {
             }.foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             switch family {
-            case .small: cell(items[0], caption: true)
-            case .medium: HStack(spacing: 10) { ForEach(items.prefix(3)) { cell($0, caption: true) } }
+            case .small: cell(items[0], caption: true).widgetURL(LunaraLink.album(items[0].id))
+            case .medium: HStack(spacing: 10) { ForEach(items.prefix(3)) { linked($0) } }
             case .large:
                 let rows = stride(from: 0, to: min(items.count, 6), by: 3).map { Array(items[$0..<min($0 + 3, min(items.count, 6))]) }
                 VStack(spacing: 12) { ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    HStack(spacing: 10) { ForEach(r) { cell($0, caption: true) } ; if r.count < 3 { Spacer(minLength: 0) } }
+                    HStack(spacing: 10) { ForEach(r) { linked($0) } ; if r.count < 3 { Spacer(minLength: 0) } }
                 } }
             }
         }
+    }
+
+    @ViewBuilder private func linked(_ i: CollectionCard) -> some View {
+        if let u = LunaraLink.album(i.id) { Link(destination: u) { cell(i, caption: true) } }
+        else { cell(i, caption: true) }
     }
 
     private func cell(_ i: CollectionCard, caption: Bool) -> some View {

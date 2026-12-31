@@ -10,12 +10,36 @@ import Combine
 
     let artwork = ArtworkCenter()
     private var artBag: AnyCancellable?
+    private var labelBag: AnyCancellable?
+    private var artID: String?   // the track `art` belongs to
+    /// Album asked for by a widget tap; the player opens it once connected.
+    @Published var pendingAlbum: String?
     /// What the disc label shows: a chosen vinyl/custom artwork if any, otherwise the streaming cover.
     var discLabel: UIImage? { artwork.label ?? art }
 
     init() {
         LegacyCleanup.run()
         artBag = artwork.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        // The publisher fires before the value is stored, hence the hop.
+        labelBag = artwork.labelChanges.sink { [weak self] _ in
+            Task { @MainActor in
+                guard !CommandLine.arguments.contains("-demo"), self?.state.track != nil else { return }
+                self?.share()
+            }
+        }
+    }
+
+    /// Sends the track and what its disc label shows to the widget and the Live Activity.
+    private func share() {
+        let cover = artwork.label ?? (artID == state.track?.id ? art : nil)
+        LiveActivityController.sync(state, tint: tint, cover: cover)
+    }
+
+    func open(_ u: URL) {
+        guard let id = LunaraLink.albumID(from: u) else { return }
+        let last = UserDefaults.standard.string(forKey: Pref.lastProvider)
+        guard provider != nil || last == ProviderKind.appleMusic.rawValue else { return }
+        pendingAlbum = id
     }
 
     // MARK: Sleep timer
@@ -63,11 +87,14 @@ import Combine
         let changed = s.track?.id != state.track?.id
         let playChanged = s.isPlaying != state.isPlaying
         state = s
-        if changed || playChanged { LiveActivityController.sync(s, tint: tint) }
-        guard changed else { return }
+        guard changed else {
+            if playChanged { share() }
+            return
+        }
         if let t = s.track, !CommandLine.arguments.contains("-demo") { artwork.albumChanged(artist: t.artist, album: t.album) }
         else if s.track == nil { artwork.albumChanged(artist: "", album: "") }
         artTask?.cancel()
+        share()
         guard let u = s.track?.artworkURL else {
             // No artwork for this item (e.g. a local file): don't keep the previous cover.
             if s.track != nil || art != nil { withAnimation(.easeInOut(duration: 0.6)) { art = nil; tint = Color(white: 0.06) } }
@@ -77,8 +104,9 @@ import Combine
         artTask = Task {
             guard let (d, _) = try? await URLSession.shared.data(from: u), let i = UIImage(data: d),
                   !Task.isCancelled, state.track?.id == id else { return }
+            artID = id
             withAnimation(.easeInOut(duration: 0.6)) { art = i; tint = (UserDefaults.standard.object(forKey: Pref.tint) as? Bool ?? true) ? Self.discTint(i) : Color(white: 0.06) }
-            LiveActivityController.sync(state, tint: tint)
+            share()
         }
     }
 
@@ -150,6 +178,7 @@ import Combine
               UserDefaults.standard.string(forKey: Pref.lastProvider) == ProviderKind.appleMusic.rawValue else { return }
         await connect(AppleMusicProvider())
         error = nil
+        if provider == nil { pendingAlbum = nil }
     }
 }
 
@@ -208,6 +237,7 @@ struct PlayerView: View {
         .contentShape(Rectangle())
         .onTapGesture { reveal() }
         .onAppear { if !CommandLine.arguments.contains("-demo") { reveal() } }
+        .onChange(of: m.pendingAlbum, initial: true) { _, _ in openPending() }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await m.checkSleep() } } }
         .onReceive(NotificationCenter.default.publisher(for: .discogsChanged)) { _ in m.artwork.reloadProviders() }
         .onChange(of: autoHide) { _, on in if on { reveal() } else { hideTask?.cancel(); showControls = true } }
@@ -429,6 +459,19 @@ struct PlayerView: View {
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             if !Task.isCancelled { withAnimation(.easeIn(duration: 0.5)) { showControls = false } }
+        }
+    }
+
+    /// A widget tap: close whatever is on screen, then show the album page.
+    func openPending() {
+        guard let id = m.pendingAlbum, m.provider != nil else { return }
+        m.pendingAlbum = nil
+        let covered = showSettings || showQueue || showAM || showLyrics || showArtwork || showAddToPlaylist || catalog != nil
+        showSettings = false; showQueue = false; showAM = false; showLyrics = false
+        showArtwork = false; showAddToPlaylist = false; catalog = nil
+        Task {
+            if covered { try? await Task.sleep(nanoseconds: 600_000_000) }
+            catalog = CatalogTarget(kind: .album, artist: "", albumID: id)
         }
     }
 

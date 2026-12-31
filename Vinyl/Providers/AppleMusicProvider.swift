@@ -91,7 +91,13 @@ struct AMCharts {
     /// Fallback for when a MusicKit catalog request fails: results come from the public iTunes Search API
     /// and play through the system music player by store ID.
     private let mp = MPMusicPlayerController.applicationMusicPlayer
-    private var useMP = false
+    private var useMP = false {
+        didSet { UserDefaults.standard.set(useMP, forKey: RemoteControl.fallbackKey) }
+    }
+    /// Returned by the play calls when Apple's subscription offer is shown instead.
+    nonisolated static let offered = "offer"
+    private var subscription: MusicSubscription?
+    private var libraryIDs = Set<String>()   // the user's own items, which may play without a subscription
     private var itunes: [String: (title: String, artist: String, album: String, art: URL?, dur: Double)] = [:]
     private static let playError = "Couldn't start playback. Check your Apple Music subscription and connection."
 
@@ -99,6 +105,7 @@ struct AMCharts {
         let s = await MusicAuthorization.request()
         guard s == .authorized else { throw MusicError.denied }
         startPolling()
+        Task { subscription = try? await MusicSubscription.current }
     }
     func disconnect() { timer?.invalidate(); player.stop(); mp.stop(); useMP = false; onState?(MusicState()) }
 
@@ -123,11 +130,13 @@ struct AMCharts {
         let aRes = try await MusicLibraryRequest<Album>().response()
         var out: [AMItem] = []
         for p in pRes.items {
+            libraryIDs.insert(p.id.rawValue)
             playlistCache[p.id.rawValue] = p
             out.append(AMItem(id: p.id.rawValue, name: p.name, subtitle: "Playlist",
                               imageURL: p.artwork?.url(width: 600, height: 600), isAlbum: false, artwork: p.artwork))
         }
         for a in aRes.items {
+            libraryIDs.insert(a.id.rawValue)
             albumCache[a.id.rawValue] = a
             out.append(AMItem(id: a.id.rawValue, name: a.title, subtitle: a.artistName,
                               imageURL: a.artwork?.url(width: 600, height: 600), isAlbum: true, artwork: a.artwork))
@@ -140,6 +149,7 @@ struct AMCharts {
         if item.isAlbum, let a = albumCache[item.id] { list = Array(try await a.with([.tracks]).tracks ?? []) }
         else if let p = playlistCache[item.id] { list = Array(try await p.with([.tracks]).tracks ?? []) }
         current = list
+        if libraryIDs.contains(item.id) { libraryIDs.formUnion(list.map { $0.id.rawValue }) }
         return list.map { SongItem(id: $0.id.rawValue, title: $0.title, artist: $0.artistName,
                                    imageURL: $0.artwork?.url(width: 200, height: 200), artwork: $0.artwork) }
     }
@@ -169,6 +179,7 @@ struct AMCharts {
 
     /// Plays one song: inside its open album/playlist (fromList) or alone from search results.
     func play(songID: String, fromList: Bool) async -> String? {
+        if await offerIfNeeded(songID) { return Self.offered }
         do {
             if fromList, let t = current.first(where: { $0.id.rawValue == songID }) {
                 useMP = false; mp.stop()
@@ -194,6 +205,7 @@ struct AMCharts {
 
     /// Starts playback of a library item or catalog playlist. Returns an error message, or nil on success.
     func play(_ item: AMItem) async -> String? {
+        if await offerIfNeeded(item.id) { return Self.offered }
         do {
             useMP = false; mp.stop()
             if item.isAlbum, let a = albumCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [a]) }
@@ -204,6 +216,88 @@ struct AMCharts {
             return nil
         } catch {
             return Self.playError
+        }
+    }
+
+    // MARK: subscription
+    /// Shows Apple's offer when a catalogue item is asked for and the account could subscribe but hasn't.
+    private func offerIfNeeded(_ id: String) async -> Bool {
+        guard !libraryIDs.contains(id), TrackActions.isStoreID(id) || id.hasPrefix("pl.") else { return false }
+        if subscription?.canPlayCatalogContent != true { subscription = try? await MusicSubscription.current }
+        guard let s = subscription, !s.canPlayCatalogContent, s.canBecomeSubscriber else { return false }
+        SubscriptionOffer.shared.present(id)
+        return true
+    }
+
+    // MARK: recently played and recommendations (empty on failure: the row is then hidden)
+    func recentlyPlayed() async -> [AMItem] {
+        guard let res = try? await MusicRecentlyPlayedContainerRequest().response() else { return [] }
+        var out: [AMItem] = []
+        var seen = Set<String>()
+        for item in res.items {
+            let row: AMItem
+            switch item {
+            case .album(let a): row = albumItem(a)
+            case .playlist(let p): row = playlistItem(p)
+            default: continue
+            }
+            if seen.insert(row.id).inserted { out.append(row) }
+        }
+        return out
+    }
+
+    func recommendations() async -> [AMItem] {
+        guard let res = try? await MusicPersonalRecommendationsRequest().response() else { return [] }
+        var out: [AMItem] = []
+        var seen = Set<String>()
+        for r in res.recommendations {
+            let albums: [AMItem] = r.albums.map { albumItem($0) }
+            let lists: [AMItem] = r.playlists.map { playlistItem($0) }
+            for row in albums + lists where seen.insert(row.id).inserted { out.append(row) }
+            if out.count >= 30 { break }
+        }
+        return Array(out.prefix(30))
+    }
+
+    // MARK: adding to playlists
+    func myPlaylists() async throws -> [Playlist] {
+        let res = try await MusicLibraryRequest<Playlist>().response()
+        return Array(res.items)
+    }
+
+    private func song(_ id: String) async throws -> Song? {
+        if let s = songCache[id] { return s }
+        if case .song(let s)? = player.queue.currentEntry?.item, s.id.rawValue == id { return s }
+        if TrackActions.isStoreID(id) {
+            let r = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
+            if let s = try? await r.response().items.first { return s }
+        }
+        var mine = MusicLibraryRequest<Song>()
+        mine.filter(matching: \.id, equalTo: MusicItemID(id))
+        return try await mine.response().items.first
+    }
+
+    /// Returns an error message, or nil on success.
+    func add(songID: String, to playlist: Playlist) async -> String? {
+        guard let s = try? await song(songID) else { return "Couldn't find this song in Apple Music." }
+        do {
+            _ = try await MusicLibrary.shared.add(s, to: playlist)
+            return nil
+        } catch is URLError {
+            return "Couldn't add that song. Check your connection."
+        } catch {
+            return "Apple Music doesn't allow adding to this playlist."
+        }
+    }
+
+    /// Creates a playlist that starts with the song. Returns an error message, or nil on success.
+    func createPlaylist(named name: String, songID: String) async -> String? {
+        guard let s = try? await song(songID) else { return "Couldn't find this song in Apple Music." }
+        do {
+            _ = try await MusicLibrary.shared.createPlaylist(name: name, description: nil, authorDisplayName: nil, items: [s])
+            return nil
+        } catch {
+            return "Couldn't create the playlist."
         }
     }
 
@@ -222,6 +316,11 @@ struct AMCharts {
     private func artistRow(_ a: Artist) -> AMArtist {
         artistCache[a.id.rawValue] = a
         return AMArtist(id: a.id.rawValue, name: a.name)
+    }
+    private func albumItem(_ a: Album) -> AMItem {
+        albumCache[a.id.rawValue] = a
+        return AMItem(id: a.id.rawValue, name: a.title, subtitle: a.artistName,
+                      imageURL: a.artwork?.url(width: 600, height: 600), isAlbum: true, artwork: a.artwork)
     }
     private func playlistItem(_ p: Playlist) -> AMItem {
         playlistCache[p.id.rawValue] = p
@@ -401,6 +500,17 @@ struct AMCharts {
         return hit.map { catalogAlbum($0) }
     }
 
+    /// One album by catalogue ID (widget taps).
+    func album(id: String) async throws -> CatalogAlbum? {
+        do {
+            let r = MusicCatalogResourceRequest<Album>(matching: \.id, equalTo: MusicItemID(id))
+            return try await r.response().items.first.map { catalogAlbum($0) }
+        } catch {
+            let res = try await itunesGet("lookup", ["id": id])
+            return res.first.flatMap { Self.album($0) }
+        }
+    }
+
     func albumTracks(_ a: CatalogAlbum) async throws -> [SongItem] {
         do { return try await kitAlbumTracks(a) }
         catch { return try await itunesAlbumTracks(a) }
@@ -430,6 +540,7 @@ struct AMCharts {
     /// Plays the album's songs in order, starting at `start` when given.
     func play(album songs: [SongItem], start: SongItem?) async -> String? {
         guard !songs.isEmpty else { return "No songs to play." }
+        if await offerIfNeeded(start?.id ?? songs[0].id) { return Self.offered }
         let list = songs.compactMap { trackCache[$0.id] }
         if list.count == songs.count {
             do {

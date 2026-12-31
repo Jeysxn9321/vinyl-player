@@ -40,3 +40,10 @@ Added the Live Activity extension, record patterns, effects and themes. Compiles
 ## 2026-12-31 (Apple Music only)
 - Removed Spotify (provider, playlist browser, `vinylplayer` URL scheme, settings and welcome-screen entries); leftover Keychain item and preference keys are deleted at launch. `Keychain` moved to `Models/Keychain.swift`, queue types to `Models/Catalog.swift`.
 - MusicKit is now the primary path for catalog search, artist, album and charts (new "Top songs" and "Top playlists" rows); iTunes Search / RSS only when a request fails. `AppleMusicProvider` is now `@MainActor`. Not compiled or run at the time of writing.
+
+## 2026-12-31 (paid developer account: held-back features)
+- `SharedStore` uses the one declared App Group; AltStore/team-id guessing and `ALTAppGroups` removed.
+- Disc-label cover written to the App Group (`cover.jpg`, max 400 px) and drawn by the last-played widget, Live Activity and Dynamic Island.
+- `AudioPlaybackIntent` buttons (play/pause, next) in `Shared/PlaybackSync.swift`.
+- Library: "Recently played" and "For you". "Add to playlist" lists library playlists or creates one (the fixed "Lunara" playlist is gone). Subscription offer sheet. `lunara://album/<digits>` from the collection widget.
+- Not compiled or run at the time of writing.

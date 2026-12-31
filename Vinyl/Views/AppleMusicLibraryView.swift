@@ -1,4 +1,5 @@
 import SwiftUI
+import MusicKit
 
 /// Apple Music library browser: tap a playlist/album to see its songs, search the catalog, browse the charts, play inside Lunara's own player.
 /// `-demo` shows stub rows and never touches MusicKit (it does not work in the simulator).
@@ -10,6 +11,8 @@ struct AppleMusicLibraryView: View {
     @State private var selected: AMItem?
     @State private var results = AMSearch()
     @State private var charts = AMCharts()
+    @State private var recent: [AMItem] = []
+    @State private var forYou: [AMItem] = []
     @State private var album: CatalogAlbum?
     @State private var artist: AMArtist?
     @State private var searching = false
@@ -27,6 +30,8 @@ struct AppleMusicLibraryView: View {
                 if loading { ProgressView() }
                 else if shown.isEmpty { Text(items.isEmpty ? "Your Apple Music library is empty, or access failed." : "No match.").foregroundStyle(.secondary) }
                 if query.isEmpty {
+                    if !recent.isEmpty { itemSection("Recently played", recent) }
+                    if !forYou.isEmpty { itemSection("For you", forYou) }
                     if !charts.albums.isEmpty {
                         chartSection("Top albums") {
                             ForEach(charts.albums) { a in
@@ -119,6 +124,7 @@ struct AppleMusicLibraryView: View {
             .toolbar { Button("Done") { dismiss() } }
             .task { await load() }
         }
+        .subscriptionOffer()
         .preferredColorScheme(.dark)
     }
 
@@ -131,9 +137,17 @@ struct AppleMusicLibraryView: View {
         }
     }
 
-    private func chartCard(_ title: String, _ subtitle: String, _ url: URL?) -> some View {
+    private func itemSection(_ title: String, _ list: [AMItem]) -> some View {
+        chartSection(title) {
+            ForEach(list) { i in
+                Button { selected = i } label: { chartCard(i.name, i.subtitle, i.imageURL, i.artwork) }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func chartCard(_ title: String, _ subtitle: String, _ url: URL?, _ artwork: Artwork? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            ArtThumb(url: url, artwork: nil, size: 110)
+            ArtThumb(url: url, artwork: artwork, size: 110)
             Text(title).font(.caption.bold()).lineLimit(1)
             Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }.frame(width: 110, alignment: .leading)
@@ -151,13 +165,17 @@ struct AppleMusicLibraryView: View {
             return
         }
         Task { if let am = m.appleMusic, let c = try? await am.topCharts() { charts = c } }
+        Task { if let am = m.appleMusic { recent = await am.recentlyPlayed() } }
+        Task { if let am = m.appleMusic { forYou = await am.recommendations() } }
         do { items = try await m.appleMusic?.library() ?? [] }
         catch { message = "Couldn't load your library." }
     }
 
     func playSong(_ s: SongItem) async {
         if demo { dismiss(); return }
-        if let e = await m.appleMusic?.play(songID: s.id, fromList: false) { message = e } else { dismiss() }
+        if let e = await m.appleMusic?.play(songID: s.id, fromList: false) {
+            if e != AppleMusicProvider.offered { message = e }
+        } else { dismiss() }
     }
 
     func search() async {

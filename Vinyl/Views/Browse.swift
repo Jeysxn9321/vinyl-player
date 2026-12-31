@@ -86,10 +86,14 @@ struct AMTracksView: View {
     }
     func play(_ s: SongItem) async {
         if demo { onPlayed(); return }
-        if let e = await m.appleMusic?.play(songID: s.id, fromList: true) { message = e } else { onPlayed() }
+        if let e = await m.appleMusic?.play(songID: s.id, fromList: true) {
+            if e != AppleMusicProvider.offered { message = e }
+        } else { onPlayed() }
     }
     func playAll() async {
         if demo { onPlayed(); return }
-        if let e = await m.appleMusic?.play(item) { message = e } else { onPlayed() }
+        if let e = await m.appleMusic?.play(item) {
+            if e != AppleMusicProvider.offered { message = e }
+        } else { onPlayed() }
     }
 }

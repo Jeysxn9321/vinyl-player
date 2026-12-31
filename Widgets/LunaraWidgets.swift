@@ -14,15 +14,17 @@ import AppIntents
 struct RecordEntry: TimelineEntry {
     let date: Date
     let snap: WidgetSnapshot?
+    var cover: UIImage? = nil
 }
 
 struct RecordProvider: TimelineProvider {
+    private var current: RecordEntry { RecordEntry(date: Date(), snap: WidgetSnapshot.load(), cover: LastPlayed.cover()) }
     func placeholder(in context: Context) -> RecordEntry { RecordEntry(date: Date(), snap: nil) }
     func getSnapshot(in context: Context, completion: @escaping (RecordEntry) -> Void) {
-        completion(RecordEntry(date: Date(), snap: WidgetSnapshot.load()))
+        completion(current)
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<RecordEntry>) -> Void) {
-        completion(Timeline(entries: [RecordEntry(date: Date(), snap: WidgetSnapshot.load())], policy: .never))
+        completion(Timeline(entries: [current], policy: .never))
     }
 }
 
@@ -30,15 +32,15 @@ struct RecordWidgetRoot: View {
     var entry: RecordEntry
     @Environment(\.widgetFamily) private var family
     var body: some View {
-        RecordWidgetView(snap: entry.snap, wide: family != .systemSmall)
+        RecordWidgetView(snap: entry.snap, cover: entry.cover, wide: family != .systemSmall)
             .containerBackground(for: .widget) { Color.black }
     }
 }
 
-/// Home-screen widget: the last track Lunara saw. Refreshed whenever the app syncs; it cannot follow playback.
+/// Home-screen widget: the last track Lunara saw. Refreshed when the app or a button syncs; it cannot follow playback.
 struct LunaraRecordWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "LunaraRecord", provider: RecordProvider()) { entry in
+        StaticConfiguration(kind: LastPlayed.kind, provider: RecordProvider()) { entry in
             RecordWidgetRoot(entry: entry)
         }
         .configurationDisplayName("Lunara")
@@ -142,7 +144,7 @@ struct CollectionWidgetRoot: View {
     }
 }
 
-/// Albums typed in the widget's own settings; covers come from the Apple Music search API. No App Group needed.
+/// Albums typed in the widget's own settings; covers come from the Apple Music search API.
 struct LunaraCollectionWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "LunaraCollection", intent: CollectionIntent.self, provider: CollectionProvider()) { CollectionWidgetRoot(entry: $0) }
@@ -160,20 +162,25 @@ struct LunaraLiveActivity: Widget {
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { ctx in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { RecordGlyph(tint: ctx.state.tint).frame(width: 44, height: 44) }
+                DynamicIslandExpandedRegion(.leading) { RecordGlyph(tint: ctx.state.tint, cover: LastPlayed.cover()).frame(width: 44, height: 44) }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
                         Text(ctx.state.title).font(.headline).lineLimit(1)
                         Text(ctx.state.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                DynamicIslandExpandedRegion(.bottom) { ActivityProgress(s: ctx.state) }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 8) {
+                        ActivityProgress(s: ctx.state)
+                        TransportButtons(isPlaying: ctx.state.isPlaying)
+                    }
+                }
             } compactLeading: {
-                RecordGlyph(tint: ctx.state.tint).frame(width: 20, height: 20)
+                RecordGlyph(tint: ctx.state.tint, cover: LastPlayed.cover()).frame(width: 20, height: 20)
             } compactTrailing: {
                 Image(systemName: ctx.state.isPlaying ? "waveform" : "pause.fill")
             } minimal: {
-                RecordGlyph(tint: ctx.state.tint).frame(width: 20, height: 20)
+                RecordGlyph(tint: ctx.state.tint, cover: LastPlayed.cover()).frame(width: 20, height: 20)
             }
         }
     }

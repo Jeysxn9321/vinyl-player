@@ -1,5 +1,6 @@
 import SwiftUI
 import MediaPlayer
+import MusicKit
 
 /// "Save" and "Add to playlist" for the song that is playing.
 /// Apple Music has no public "favourite" call: the closest real action is adding the song to the library, which is what we do
@@ -22,47 +23,64 @@ enum TrackActions {
             }
         }
     }
-
-    /// Apple Music only lets an app write to playlists it created, so songs go to one playlist named "Lunara".
-    static let applePlaylistID = UUID(uuidString: "5C7E2A52-0D6B-4E8E-9F0B-4C0A1E7A1A11")!
-    static func addToAppleLunaraPlaylist(_ id: String) async -> String? {
-        guard isStoreID(id) else { return "This song has no Apple Music store ID." }
-        guard await authorized() else { return "Allow Media & Apple Music access in Settings to add songs." }
-        return await withCheckedContinuation { c in
-            let meta = MPMediaPlaylistCreationMetadata(name: "Lunara")
-            MPMediaLibrary.default().getPlaylist(with: applePlaylistID, creationMetadata: meta) { pl, _ in
-                guard let pl else { c.resume(returning: "Couldn't open the Lunara playlist."); return }
-                pl.addItem(withProductID: id) { e2 in c.resume(returning: e2 == nil ? nil : "Apple Music couldn't add that song.") }
-            }
-        }
-    }
 }
 
+/// The person picks one of their library playlists, or names a new one.
 struct AddToPlaylistView: View {
     @ObservedObject var m: PlayerModel
     let trackID: String
     @Environment(\.dismiss) private var dismiss
+    @State private var playlists: [Playlist] = []
+    @State private var name = ""
+    @State private var loading = true
+    @State private var busy = false
     @State private var message: String?
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
             List {
                 if let message { Text(message).foregroundStyle(.orange) }
-                Button { Task { await addApple() } } label: {
-                    VStack(alignment: .leading) {
-                        Text("Lunara playlist")
-                        Text("Created in your Apple Music library the first time. Apple only lets an app edit playlists it made.")
-                            .font(.caption).foregroundStyle(.secondary)
+                Section {
+                    TextField("New playlist", text: $name)
+                    Button("Create") { Task { await create() } }.disabled(busy || trimmed.isEmpty)
+                }
+                Section {
+                    if loading { ProgressView() }
+                    ForEach(playlists) { p in
+                        Button { Task { await add(p) } } label: {
+                            HStack(spacing: 12) {
+                                ArtThumb(url: nil, artwork: p.artwork, size: 44)
+                                Text(p.name).lineLimit(1).foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(busy)
                     }
-                }.buttonStyle(.plain)
+                }
             }
             .navigationTitle("Add to playlist")
             .toolbar { Button("Cancel") { dismiss() } }
+            .task { await load() }
         }.preferredColorScheme(.dark)
     }
 
-    func addApple() async {
-        if let e = await TrackActions.addToAppleLunaraPlaylist(trackID) { message = e }
-        else { m.flash("Added to the Lunara playlist"); dismiss() }
+    func load() async {
+        defer { loading = false }
+        guard !CommandLine.arguments.contains("-demo"), let am = m.appleMusic else { return }
+        do { playlists = try await am.myPlaylists() }
+        catch { message = "Couldn't load your playlists." }
+    }
+    func add(_ p: Playlist) async {
+        guard let am = m.appleMusic else { return }
+        busy = true; defer { busy = false }
+        if let e = await am.add(songID: trackID, to: p) { message = e }
+        else { m.flash("Added to \(p.name)"); dismiss() }
+    }
+    func create() async {
+        guard let am = m.appleMusic else { return }
+        let title = trimmed
+        busy = true; defer { busy = false }
+        if let e = await am.createPlaylist(named: title, songID: trackID) { message = e }
+        else { m.flash("Added to \(title)"); dismiss() }
     }
 }

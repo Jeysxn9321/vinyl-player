@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 /// Drives the label artwork for the album that is playing. Everything is async and best-effort: a failing provider
 /// leaves the streaming cover on the disc and never touches playback.
@@ -14,6 +15,7 @@ final class ArtworkCenter: ObservableObject {
     @Published private(set) var label: UIImage?            // nil = use the streaming cover
     @Published private(set) var query: AlbumQuery?
     @Published private(set) var thumbs: [String: UIImage] = [:]
+    var labelChanges: AnyPublisher<UIImage?, Never> { $label.eraseToAnyPublisher() }
 
     private var task: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?

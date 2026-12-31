@@ -10,43 +10,46 @@ import SwiftUI
     }
     var body: some Scene {
         WindowGroup {
-            if CommandLine.arguments.contains("-card") {
-                // CI screenshot of the Live Activity lock-screen card (simctl cannot lock the screen).
-                ZStack {
-                    LinearGradient(colors: [.indigo, .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-                    NowPlayingCard(s: .init(title: "Family Matters", artist: "Demo Artist", isPlaying: true,
-                                            start: Date().addingTimeInterval(-83), end: Date().addingTimeInterval(157),
-                                            progress: 0.35, tintR: 0.9, tintG: 0.55, tintB: 0.25))
-                        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 24)).padding()
-                }
-            } else if CommandLine.arguments.contains("-widget") {
-                // CI screenshot of the home-screen widget (small and medium), with and without data.
-                let snap = WidgetSnapshot(title: "Family Matters", artist: "Demo Artist", isPlaying: true,
-                                          tintR: 0.9, tintG: 0.55, tintB: 0.25)
-                ZStack {
-                    LinearGradient(colors: [.teal, .indigo], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        HStack(spacing: 16) {
-                            RecordWidgetView(snap: snap, wide: false).padding(16).frame(width: 158, height: 158)
-                                .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
-                            RecordWidgetView(snap: nil, wide: false).padding(16).frame(width: 158, height: 158)
-                                .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
-                        }
-                        RecordWidgetView(snap: snap, wide: true).padding(16).frame(width: 332, height: 158)
+            root.onOpenURL { model.open($0) }
+        }
+    }
+    @ViewBuilder private var root: some View {
+        if CommandLine.arguments.contains("-card") {
+            // CI screenshot of the Live Activity lock-screen card (simctl cannot lock the screen).
+            ZStack {
+                LinearGradient(colors: [.indigo, .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                NowPlayingCard(s: .init(title: "Family Matters", artist: "Demo Artist", isPlaying: true,
+                                        start: Date().addingTimeInterval(-83), end: Date().addingTimeInterval(157),
+                                        progress: 0.35, tintR: 0.9, tintG: 0.55, tintB: 0.25))
+                    .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 24)).padding()
+            }
+        } else if CommandLine.arguments.contains("-widget") {
+            // CI screenshot of the home-screen widget (small and medium), with and without data.
+            let snap = WidgetSnapshot(title: "Family Matters", artist: "Demo Artist", isPlaying: true,
+                                      tintR: 0.9, tintG: 0.55, tintB: 0.25)
+            ZStack {
+                LinearGradient(colors: [.teal, .indigo], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    HStack(spacing: 16) {
+                        RecordWidgetView(snap: snap, wide: false).padding(16).frame(width: 158, height: 158)
+                            .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
+                        RecordWidgetView(snap: nil, wide: false).padding(16).frame(width: 158, height: 158)
                             .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
                     }
+                    RecordWidgetView(snap: snap, wide: true).padding(16).frame(width: 332, height: 158)
+                        .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
                 }
-            } else if CommandLine.arguments.contains("-demo") {
-                PlayerView(m: model).frame(width: Self.demoSize?.width, height: Self.demoSize?.height).onAppear {
-                    model.loadDemo()
-                    if CommandLine.arguments.contains("-pill") { model.state = MusicState(provider: .appleMusic) }
-                    if CommandLine.arguments.contains("-landscape"),
-                       let sc = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                        sc.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
-                    }
+            }
+        } else if CommandLine.arguments.contains("-demo") {
+            PlayerView(m: model).frame(width: Self.demoSize?.width, height: Self.demoSize?.height).onAppear {
+                model.loadDemo()
+                if CommandLine.arguments.contains("-pill") { model.state = MusicState(provider: .appleMusic) }
+                if CommandLine.arguments.contains("-landscape"),
+                   let sc = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                    sc.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
                 }
-            } else if model.provider == nil { Onboarding(model: model).task { await model.restore() } } else { PlayerView(m: model) }
-        }
+            }
+        } else if model.provider == nil { Onboarding(model: model).task { await model.restore() } } else { PlayerView(m: model) }
     }
 }
 

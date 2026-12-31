@@ -17,7 +17,9 @@ struct CatalogTarget: Identifiable {
     var album: String = ""
     /// Apple Music ID of the playing song, used to open its exact album.
     var songID: String? = nil
-    var id: String { "\(kind)|\(artist)|\(album)" }
+    /// Catalogue ID of the album, when opened from a widget.
+    var albumID: String? = nil
+    var id: String { "\(kind)|\(artist)|\(album)|\(albumID ?? "")" }
 }
 
 /// Catalog lookups through Apple Music. `-demo` uses stub data and never touches the network.
@@ -38,6 +40,10 @@ struct CatalogTarget: Identifiable {
     func resolve(album: String, artist: String, songID: String?) async throws -> CatalogAlbum? {
         if demo { return Self.demoAlbums[0] }
         return try await m.appleMusic?.findAlbum(title: album, artist: artist, songID: songID)
+    }
+    func album(id: String) async throws -> CatalogAlbum? {
+        if demo { return Self.demoAlbums[0] }
+        return try await m.appleMusic?.album(id: id)
     }
     func tracks(_ album: CatalogAlbum) async throws -> [SongItem] {
         if demo { return DemoSongs.all }
@@ -94,6 +100,7 @@ struct CatalogView: View {
             .toolbar { Button("Done") { dismiss() } }
             .task { await load() }
         }
+        .subscriptionOffer()
         .preferredColorScheme(.dark)
     }
 
@@ -109,6 +116,7 @@ struct CatalogView: View {
         let svc = CatalogService(m: m)
         do {
             if target.kind == .artist { albums = try await svc.albums(artist: target.artist, id: nil) }
+            else if let id = target.albumID { single = try await svc.album(id: id) }
             else { single = try await svc.resolve(album: target.album, artist: target.artist, songID: target.songID) }
         } catch { message = "Couldn't load this. Check your connection." }
     }
@@ -163,6 +171,8 @@ struct AlbumTracksView: View {
         catch { message = "Couldn't load the songs. Check your connection." }
     }
     func play(_ s: SongItem?) async {
-        if let e = await CatalogService(m: m).play(album, songs: songs, start: s) { message = e } else { onPlayed() }
+        if let e = await CatalogService(m: m).play(album, songs: songs, start: s) {
+            if e != AppleMusicProvider.offered { message = e }
+        } else { onPlayed() }
     }
 }

@@ -1,7 +1,8 @@
 import SwiftUI
 import ActivityKit
+import AppIntents
 
-/// Live Activity payload. Kept small: no artwork bytes, only text, timing and the record tint.
+/// Live Activity payload. Kept small: no artwork bytes (the cover is read from the App Group file), only text, timing and the record tint.
 struct LunaraActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var title: String
@@ -13,6 +14,7 @@ struct LunaraActivityAttributes: ActivityAttributes {
         var tintR: Double
         var tintG: Double
         var tintB: Double
+        var cover: Int? = nil   // changes with the cover file, so the card is drawn again
         var tint: Color { Color(red: tintR, green: tintG, blue: tintB) }
     }
     var provider: String
@@ -21,6 +23,7 @@ struct LunaraActivityAttributes: ActivityAttributes {
 /// Small flat record used in the lock-screen card and the Dynamic Island (activities cannot animate).
 struct RecordGlyph: View {
     var tint: Color
+    var cover: UIImage? = nil
     var body: some View {
         GeometryReader { g in
             let s = min(g.size.width, g.size.height)
@@ -30,10 +33,38 @@ struct RecordGlyph: View {
                 Circle().inset(by: s * 0.06).stroke(Color.white.opacity(0.07), lineWidth: 0.7)
                 Circle().inset(by: s * 0.12).stroke(Color.white.opacity(0.08), lineWidth: 0.7)
                 Circle().inset(by: s * 0.2).stroke(Color.white.opacity(0.06), lineWidth: 0.7)
-                Circle().fill(tint.opacity(0.9)).frame(width: s * 0.36, height: s * 0.36)
+                label(s * 0.36)
                 Circle().fill(.black).frame(width: s * 0.06, height: s * 0.06)
             }.frame(width: s, height: s)
         }.aspectRatio(1, contentMode: .fit)
+    }
+
+    /// Live Activities refuse oversized images, so the cover is scaled to the label first.
+    @ViewBuilder private func label(_ d: CGFloat) -> some View {
+        let px = max(1, (d * 3).rounded(.up))
+        if let thumb = cover?.preparingThumbnail(of: CGSize(width: px, height: px)) {
+            Image(uiImage: thumb).resizable().scaledToFill().frame(width: d, height: d).clipShape(Circle())
+        } else {
+            Circle().fill(tint.opacity(0.9)).frame(width: d, height: d)
+        }
+    }
+}
+
+/// Play/pause and next, on the widget, the lock-screen card and the expanded Dynamic Island.
+struct TransportButtons: View {
+    var isPlaying: Bool
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(intent: LunaraToggleIntent()) { icon(isPlaying ? "pause.fill" : "play.fill") }
+                .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            Button(intent: LunaraNextIntent()) { icon("forward.fill") }
+                .accessibilityLabel("Next")
+        }.buttonStyle(.plain)
+    }
+    private func icon(_ n: String) -> some View {
+        Image(systemName: n).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: 44, height: 30)
+            .background(Color.white.opacity(0.14), in: Capsule())
     }
 }
 
@@ -75,7 +106,7 @@ struct NowPlayingCard: View {
     var body: some View {
         HStack(spacing: 16) {
             ZStack {
-                RecordGlyph(tint: s.tint).frame(width: 84, height: 84).padding(.trailing, 8)
+                RecordGlyph(tint: s.tint, cover: LastPlayed.cover()).frame(width: 84, height: 84).padding(.trailing, 8)
                 ToneArm().frame(width: 92, height: 92)
             }.frame(width: 92, height: 92)
             VStack(alignment: .leading, spacing: 3) {
@@ -86,7 +117,7 @@ struct NowPlayingCard: View {
                     if s.isPlaying, let a = s.start { Text(a, style: .timer).monospacedDigit() }
                     else { Text(s.isPlaying ? "" : "Paused") }
                     Spacer()
-                    Image(systemName: s.isPlaying ? "waveform" : "pause.fill")
+                    TransportButtons(isPlaying: s.isPlaying)
                 }.font(.caption2).foregroundStyle(.white.opacity(0.55))
             }
         }
