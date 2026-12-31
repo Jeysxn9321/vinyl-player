@@ -24,4 +24,12 @@ final class LyricsAndSidesTests: XCTestCase {
     func testTrackActionsIDs() {
         XCTAssertTrue(TrackActions.isStoreID("1440857781")); XCTAssertFalse(TrackActions.isStoreID("abc"))
     }
+
+    func testTranslationStartsAtThePlayingLineAndAsksOnceForAChorus() {
+        let lines = ["a", "chorus", "b", "", "chorus"].enumerated().map { LyricLine(id: $0.offset, time: nil, text: $0.element) }
+        let g = TranslationOrder.groups(lines, from: 2)
+        XCTAssertEqual(g.map(\.text), ["b", "chorus", "a"])
+        XCTAssertEqual(g[1].ids, [4, 1])
+        XCTAssertTrue(TranslationOrder.groups([], from: 3).isEmpty)
+    }
 }

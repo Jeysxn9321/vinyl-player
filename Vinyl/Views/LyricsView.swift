@@ -1,4 +1,5 @@
 import SwiftUI
+import NaturalLanguage
 #if canImport(Translation)
 import Translation
 #endif
@@ -96,6 +97,10 @@ struct LyricsView: View {
     @State private var transTrigger = 0
     @State private var transNote: String?
     @State private var transFor: String?
+    @State private var transSource: Locale.Language?
+    @State private var transFrom = 0          // the line playing when the translation starts: it goes first
+    /// Once translation is picked it stays on: the next songs are translated as soon as their lyrics are there.
+    @AppStorage("lyricsTranslate") private var alwaysTranslate = false
     private var demo: Bool { CommandLine.arguments.contains("-demo") }
 
     static let demoLines: [LyricLine] = [
@@ -123,8 +128,8 @@ struct LyricsView: View {
         }
         .preferredColorScheme(.dark)
         .task(id: m.state.track?.id) { await load() }
-        .modifier(TranslateIfPossible(lines: currentLines, trigger: transTrigger,
-                                      done: { if m.state.track?.id == transFor { translations = $0 } }, fail: { transNote = "Translation failed: \($0)" }))
+        .modifier(TranslateIfPossible(lines: currentLines, source: transSource, from: transFrom, trigger: transTrigger,
+                                      some: { received($0, finished: $1) }, fail: { transNote = "Couldn't translate this song." }))
     }
 
     /// Landscape: big cover, title and artist on the left, lyrics on the right.
@@ -158,10 +163,10 @@ struct LyricsView: View {
         HStack(spacing: 10) {
             if case .lines = result {
                 Menu {
-                    Button { mode = .original; transNote = nil } label: { Label("Original", systemImage: mode == .original ? "checkmark" : "textformat") }
-                    Button { mode = .romanised; transNote = nil } label: { Label("Romanised (Latin letters)", systemImage: mode == .romanised ? "checkmark" : "character") }
+                    Button { mode = .original; transNote = nil; alwaysTranslate = false } label: { Label("Original", systemImage: mode == .original ? "checkmark" : "textformat") }
+                    Button { mode = .romanised; transNote = nil; alwaysTranslate = false } label: { Label("Romanised (Latin letters)", systemImage: mode == .romanised ? "checkmark" : "character") }
                     if translationAvailable {
-                        Button { mode = .translated; transNote = nil; if translations.isEmpty { transFor = m.state.track?.id; transTrigger += 1 } } label: {
+                        Button { alwaysTranslate = true; startTranslation() } label: {
                             Label("Translate to your language", systemImage: mode == .translated ? "checkmark" : "globe")
                         }
                     } else {
@@ -227,6 +232,7 @@ struct LyricsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     Spacer().frame(height: 40)
+                    if let transNote { Text(transNote).font(.caption).foregroundStyle(.white.opacity(0.5)) }
                     ForEach(Array(lines.enumerated()), id: \.element.id) { i, l in
                         let d = current.map { abs(i - $0) } ?? 0
                         let on = !synced || i == current
@@ -240,7 +246,6 @@ struct LyricsView: View {
                             .onTapGesture { if let t = l.time { Task { await m.provider?.seek(to: t) } } }
                             .id(l.id)
                     }
-                    if mode == .translated, translations.isEmpty { Text(transNote ?? "Translating…").font(.caption).foregroundStyle(.white.opacity(0.5)) }
                     if mode == .romanised { Text("Romanised by the system; may be approximate").font(.caption).foregroundStyle(.white.opacity(0.5)) }
                     if !synced { Text("Not time-synced").font(.caption).foregroundStyle(.white.opacity(0.5)) }
                     Text("Lyrics: LRCLIB community database").font(.caption2).foregroundStyle(.white.opacity(0.4)).padding(.top, 12)
@@ -259,45 +264,123 @@ struct LyricsView: View {
         result = nil; failed = false; mode = .original; translations = [:]; transNote = nil
         if demo { result = .lines(Self.demoLines, synced: true); return }
         guard let t = m.state.track else { result = LyricsLoader.Result.none; return }
-        if let r = await LyricsLoader.load(t) { result = r } else { failed = true }
+        let r = await LyricsLoader.load(t)
+        guard !Task.isCancelled, m.state.track?.id == t.id else { return }
+        if let r { result = r } else { failed = true }
+        if alwaysTranslate, translationAvailable, !currentLines.isEmpty { startTranslation() }
+    }
+
+    // MARK: translation
+    /// Finished translations of this session, by song and language: shown at once the next time.
+    private static var translated: [String: [Int: String]] = [:]
+    private var translationKey: String { (m.state.track?.id ?? "") + "|" + Locale.current.language.minimalIdentifier }
+
+    private func startTranslation() {
+        let lines = currentLines
+        guard !lines.isEmpty else { return }
+        transNote = nil
+        if let ready = Self.translated[translationKey] { translations = ready; mode = .translated; return }
+        // The language is found here, on the phone, so the translator neither guesses nor asks.
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(lines.map(\.text).joined(separator: "\n"))
+        let source = recognizer.dominantLanguage.map { Locale.Language(identifier: $0.rawValue) }
+        if let source, source.languageCode == Locale.current.language.languageCode {
+            mode = .original
+            transNote = "Already in your language."
+            return
+        }
+        let now = m.state.progress
+        transFrom = lines.lastIndex { ($0.time ?? .infinity) <= now } ?? 0
+        transSource = source
+        transFor = translationKey
+        translations = [:]
+        mode = .translated
+        transTrigger += 1
+    }
+
+    private func received(_ part: [Int: String], finished: Bool) {
+        guard transFor == translationKey else { return }   // the song changed meanwhile
+        translations = part
+        if finished { Self.translated[translationKey] = part }
     }
 }
 
 /// Applies the iOS 18 translation task only where the framework exists.
 struct TranslateIfPossible: ViewModifier {
-    let lines: [LyricLine]; let trigger: Int
-    let done: ([Int: String]) -> Void; let fail: (String) -> Void
+    let lines: [LyricLine]; let source: Locale.Language?; let from: Int; let trigger: Int
+    let some: ([Int: String], Bool) -> Void; let fail: () -> Void
     func body(content: Content) -> some View {
         #if canImport(Translation)
-        if #available(iOS 18, *) { content.modifier(TranslateHost(lines: lines, trigger: trigger, done: done, fail: fail)) }
-        else { content }
+        if #available(iOS 18, *) {
+            content.modifier(TranslateHost(lines: lines, source: source, from: from, trigger: trigger, some: some, fail: fail))
+        } else { content }
         #else
         content
         #endif
     }
 }
 
+/// The order in which lines are translated: from the one playing to the end, then the beginning. A repeated line
+/// (a chorus) is asked for once.
+enum TranslationOrder {
+    static func groups(_ lines: [LyricLine], from: Int) -> [(text: String, ids: [Int])] {
+        let start = min(max(from, 0), lines.count)
+        let ordered = Array(lines[start...]) + Array(lines[..<start])
+        var place: [String: Int] = [:]
+        var out: [(text: String, ids: [Int])] = []
+        for l in ordered where !l.text.isEmpty {
+            if let p = place[l.text] { out[p].ids.append(l.id) }
+            else { place[l.text] = out.count; out.append((l.text, [l.id])) }
+        }
+        return out
+    }
+}
+
 #if canImport(Translation)
 @available(iOS 18.0, *)
 struct TranslateHost: ViewModifier {
-    let lines: [LyricLine]; let trigger: Int
-    let done: ([Int: String]) -> Void; let fail: (String) -> Void
+    let lines: [LyricLine]; let source: Locale.Language?; let from: Int; let trigger: Int
+    let some: ([Int: String], Bool) -> Void; let fail: () -> Void
     @State private var config: TranslationSession.Configuration?
     func body(content: Content) -> some View {
         content
             .translationTask(config) { session in
+                let groups = TranslationOrder.groups(lines, from: from)
+                let requests = groups.enumerated().map {
+                    TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
+                }
                 do {
-                    let reqs = lines.filter { !$0.text.isEmpty }
-                        .map { TranslationSession.Request(sourceText: $0.text, clientIdentifier: String($0.id)) }
-                    let res = try await session.translations(from: reqs)
-                    var d: [Int: String] = [:]
-                    for x in res { if let c = x.clientIdentifier, let i = Int(c) { d[i] = x.targetText } }
-                    done(d)
-                } catch { fail(error.localizedDescription) }
+                    var out: [Int: String] = [:]
+                    var count = 0
+                    // Lines are shown as they come, not at the end.
+                    for try await answer in session.translate(batch: requests) {
+                        guard let c = answer.clientIdentifier, let g = Int(c), groups.indices.contains(g) else { continue }
+                        for id in groups[g].ids { out[id] = answer.targetText }
+                        count += 1
+                        if count <= 4 || count % 4 == 0 { some(out, false) }
+                    }
+                    some(out, count == groups.count)
+                } catch {
+                    if !Task.isCancelled && !(error is CancellationError) { fail() }
+                }
             }
             .onChange(of: trigger) { _, _ in
-                if config == nil { config = .init(source: nil, target: Locale.current.language) } else { config?.invalidate() }
+                let next = Self.configuration(source)
+                // the same languages again: only a changed version runs the task again
+                if let old = config, old.source == next.source, old.target == next.target {
+                    config?.invalidate()
+                } else {
+                    config = next
+                }
             }
+    }
+
+    /// The fast on-device model where there is a choice (iOS 26.4 and later).
+    private static func configuration(_ source: Locale.Language?) -> TranslationSession.Configuration {
+        if #available(iOS 26.4, *) {
+            return .init(source: source, target: Locale.current.language, preferredStrategy: .lowLatency)
+        }
+        return .init(source: source, target: Locale.current.language)
     }
 }
 #endif
