@@ -34,9 +34,9 @@ import Combine
     /// The disc label of the current track only (`art` may still be the previous one while loading).
     var trackCover: UIImage? { artwork.label ?? (artID == state.track?.id ? art : nil) }
 
-    /// Sends the track and what its disc label shows to the widget and the Live Activity.
+    /// Sends the track and what its disc label shows to the widget.
     private func share() {
-        LiveActivityController.sync(state, tint: tint, cover: trackCover)
+        WidgetSync.save(state, tint: tint, cover: trackCover)
     }
 
     func open(_ u: URL) {
@@ -172,7 +172,6 @@ import Combine
     func disconnect() {
         guard let p = provider else { return }
         p.onState = nil; p.disconnect()
-        LiveActivityController.end()
         provider = nil; artTask?.cancel(); art = nil; tint = Color(white: 0.06); state = MusicState()
         UserDefaults.standard.removeObject(forKey: Pref.lastProvider)
         SuggestionsWriter.forget()

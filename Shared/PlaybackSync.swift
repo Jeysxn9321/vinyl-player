@@ -1,6 +1,5 @@
 import SwiftUI
 import WidgetKit
-import ActivityKit
 import AppIntents
 import MusicKit
 
@@ -43,7 +42,7 @@ enum LastPlayed {
     }
 }
 
-/// What the widget and Live Activity buttons do. The intents run in the app's process.
+/// What the widget buttons do. The intents run in the app's process.
 @MainActor enum RemoteControl {
     /// Set by the provider while playback goes through the system-player fallback; the buttons then do nothing.
     nonisolated static let fallbackKey = "am.fallback"
@@ -72,12 +71,10 @@ enum LastPlayed {
         await refresh(playing: player.state.playbackStatus == .playing)
     }
 
-    /// Brings the snapshot, cover, widget and Live Activity up to date.
+    /// Brings the snapshot, cover and widget up to date.
     private static func refresh(playing: Bool) async {
         guard var snap = WidgetSnapshot.load() else { return }
         let player = ApplicationMusicPlayer.shared
-        var duration: TimeInterval = 0
-        var newTrack = false
         var coverChanged = false
         if let entry = player.queue.currentEntry {
             var key = entry.id, title = entry.title, artist = entry.subtitle ?? ""
@@ -85,9 +82,8 @@ enum LastPlayed {
                 key = song.id.rawValue
                 title = song.title
                 artist = song.artistName
-                duration = song.duration ?? 0
             }
-            newTrack = key != snap.trackID
+            let newTrack = key != snap.trackID
             if newTrack {
                 snap.trackID = key
                 snap.title = title
@@ -99,23 +95,6 @@ enum LastPlayed {
         }
         snap.isPlaying = playing
         LastPlayed.save(snap, coverChanged: coverChanged)
-
-        let time = player.playbackTime
-        let began = Date().addingTimeInterval(-time)
-        for activity in Activity<LunaraActivityAttributes>.activities {
-            var s = activity.content.state
-            s.title = snap.title
-            s.artist = snap.artist
-            s.isPlaying = playing
-            var length = duration
-            if length <= 0, !newTrack, let a = s.start, let b = s.end { length = b.timeIntervalSince(a) }
-            s.start = playing ? began : nil
-            s.end = length > 0 ? began.addingTimeInterval(length) : nil
-            if length > 0 { s.progress = min(max(time / length, 0), 1) }
-            else if newTrack { s.progress = 0 }
-            s.cover = LastPlayed.coverStamp
-            await activity.update(ActivityContent(state: s, staleDate: s.end))
-        }
     }
 
     /// Library artwork has no web URL: the record then keeps its tint.

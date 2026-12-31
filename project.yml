@@ -18,7 +18,6 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppleMusicUsageDescription: Lunara plays music from your Apple Music library and the Apple Music catalogue.
-        NSSupportsLiveActivities: true
         UIBackgroundModes: [audio]
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:

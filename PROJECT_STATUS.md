@@ -19,12 +19,12 @@ GitHub Actions workflow "Build unsigned IPA" (`xcode-27` runner, Xcode 27.2) run
 - Library: library playlists and albums, search (songs, albums, artists, playlists), charts, artist and album pages, "Play next" / "Add to queue", add to library, add to a playlist, estimated A/B sides.
 - Lyrics from LRCLIB (Apple Music does not share its lyrics), romanisation, translation (iOS 18).
 - Vinyl artwork from MusicBrainz / Cover Art Archive, custom upload, optional Discogs (personal token or `backend/discogs-proxy`; never run live).
-- Live Activity and two widgets (last played with the disc-label cover, collection). Play/pause and next on the medium widget, lock-screen card and expanded Dynamic Island. Widget taps open the app; a collection album opens its page (`lunara://album/<id>`).
+- Two widgets (last played with the disc-label cover, collection). Play/pause and next on the medium widget. The lock screen and Dynamic Island show the system's own player (no Live Activity). Widget taps open the app; a collection album opens its page (`lunara://album/<id>`).
 - "Recently played" and "For you" rows, add to any library playlist or a new one, Apple's subscription offer for accounts that can subscribe.
 
 ## Known limits
-- The Live Activity and widgets cannot follow playback while the app is suspended.
-- The widget/Live Activity buttons act on MusicKit's player only; they do nothing while playback uses the system-player fallback.
+- The widgets cannot follow playback while the app is suspended.
+- The widget buttons act on MusicKit's player only; they do nothing while playback uses the system-player fallback.
 - Library artwork has no web URL, so a button-driven track change can leave the record tinted until the app syncs.
 - Apple Music plays only what is started in this app.
 - "Vinyl sides" is a half-by-track-count estimate, not pressing data.

@@ -1,11 +1,9 @@
 import SwiftUI
 import WidgetKit
-import ActivityKit
 import AppIntents
 
 @main struct LunaraWidgetBundle: WidgetBundle {
     var body: some Widget {
-        LunaraLiveActivity()
         LunaraRecordWidget()
         LunaraCollectionWidget()
     }
@@ -186,37 +184,5 @@ struct LunaraCollectionWidget: Widget {
             .configurationDisplayName("Lunara collection")
             .description("Albums from Apple Music on your shelf.")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-    }
-}
-
-struct LunaraLiveActivity: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: LunaraActivityAttributes.self) { ctx in
-            NowPlayingCard(s: ctx.state)
-                .activityBackgroundTint(Color.black.opacity(0.85))
-                .activitySystemActionForegroundColor(.white)
-        } dynamicIsland: { ctx in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { RecordGlyph(tint: ctx.state.tint, cover: LastPlayed.cover()).frame(width: 44, height: 44) }
-                DynamicIslandExpandedRegion(.center) {
-                    VStack(spacing: 2) {
-                        Text(ctx.state.title).font(.headline).lineLimit(1)
-                        Text(ctx.state.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 8) {
-                        ActivityProgress(s: ctx.state)
-                        TransportButtons(isPlaying: ctx.state.isPlaying)
-                    }
-                }
-            } compactLeading: {
-                RecordGlyph(tint: ctx.state.tint, cover: LastPlayed.cover()).frame(width: 20, height: 20)
-            } compactTrailing: {
-                Image(systemName: ctx.state.isPlaying ? "waveform" : "pause.fill")
-            } minimal: {
-                RecordGlyph(tint: ctx.state.tint, cover: LastPlayed.cover()).frame(width: 20, height: 20)
-            }
-        }
     }
 }

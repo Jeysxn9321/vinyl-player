@@ -65,7 +65,6 @@ jobs:
               shot am_tracks -ambrowser -amtracks
               shot am_search -ambrowser -amquery neon
               xcrun simctl launch "$UDID" app.atrium.lunara -widget; sleep 5; snap "shots/${TAG}_widget.png"; xcrun simctl terminate "$UDID" app.atrium.lunara
-              xcrun simctl launch "$UDID" app.atrium.lunara -card; sleep 5; snap "shots/${TAG}_card.png"; xcrun simctl terminate "$UDID" app.atrium.lunara
             fi
             if echo "$NAME" | grep -q iPad; then
               shot duo_unfolded_740x540 -frame 740x540
