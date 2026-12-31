@@ -2,6 +2,8 @@ import SwiftUI
 import Combine
 
 @MainActor final class PlayerModel: ObservableObject {
+    /// One model for the window and the watch link.
+    static let shared = PlayerModel()
     @Published var state = MusicState()
     @Published var art: UIImage?
     @Published var tint: Color = Color(white: 0.06)
@@ -29,17 +31,18 @@ import Combine
         }
     }
 
+    /// The disc label of the current track only (`art` may still be the previous one while loading).
+    var trackCover: UIImage? { artwork.label ?? (artID == state.track?.id ? art : nil) }
+
     /// Sends the track and what its disc label shows to the widget and the Live Activity.
     private func share() {
-        let cover = artwork.label ?? (artID == state.track?.id ? art : nil)
-        LiveActivityController.sync(state, tint: tint, cover: cover)
+        LiveActivityController.sync(state, tint: tint, cover: trackCover)
     }
 
     func open(_ u: URL) {
         guard let id = LunaraLink.albumID(from: u) else { return }
-        let last = UserDefaults.standard.string(forKey: Pref.lastProvider)
-        guard provider != nil || last == ProviderKind.appleMusic.rawValue else { return }
-        pendingAlbum = id
+        pendingAlbum = id   // kept until the player is on screen, even if that takes a first connection
+        if provider == nil { Task { await restore() } }
     }
 
     // MARK: Sleep timer
@@ -82,6 +85,7 @@ import Combine
 
     private var artTask: Task<Void, Never>?
     private var busy = false   // a connect or restore is running
+    private var restoreTask: Task<Void, Never>?
 
     private func apply(_ s: MusicState) {
         let changed = s.track?.id != state.track?.id
@@ -153,6 +157,7 @@ import Combine
             try await p.authorize()
             provider = p; error = nil
             UserDefaults.standard.set(p.kind.rawValue, forKey: Pref.lastProvider)
+            if let am = p as? AppleMusicProvider { Task { await SuggestionsWriter.refresh(am) } }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -170,15 +175,23 @@ import Combine
         LiveActivityController.end()
         provider = nil; artTask?.cancel(); art = nil; tint = Color(white: 0.06); state = MusicState()
         UserDefaults.standard.removeObject(forKey: Pref.lastProvider)
+        SuggestionsWriter.forget()
     }
 
     /// Silent reconnect on launch. Stays on the welcome screen, without an error, if it cannot.
-    func restore() async {
+    /// A second caller waits for the first. In the background it never prompts for access.
+    func restore(background: Bool = false) async {
+        if let running = restoreTask { await running.value; return }
         guard !busy, provider == nil,
               UserDefaults.standard.string(forKey: Pref.lastProvider) == ProviderKind.appleMusic.rawValue else { return }
-        await connect(AppleMusicProvider())
-        error = nil
-        if provider == nil { pendingAlbum = nil }
+        if background && !AppleMusicProvider.isAuthorized { return }
+        let task = Task {
+            await connect(AppleMusicProvider())
+            error = nil
+        }
+        restoreTask = task
+        await task.value
+        restoreTask = nil
     }
 }
 
@@ -470,7 +483,8 @@ struct PlayerView: View {
         showSettings = false; showQueue = false; showAM = false; showLyrics = false
         showArtwork = false; showAddToPlaylist = false; catalog = nil
         Task {
-            if covered { try? await Task.sleep(nanoseconds: 600_000_000) }
+            // On a cold launch the player has only just appeared: a sheet asked for too early is dropped.
+            try? await Task.sleep(nanoseconds: covered ? 600_000_000 : 300_000_000)
             catalog = CatalogTarget(kind: .album, artist: "", albumID: id)
         }
     }

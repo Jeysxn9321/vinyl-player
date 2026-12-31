@@ -133,7 +133,7 @@ struct SettingsView: View {
                     Text("Looks up the album on MusicBrainz and the Cover Art Archive when a song plays. Discogs is off until you sign in at discogs.com, create a personal access token (Settings, Developers) and paste it here. The app ships no key: your token stays in this device's Keychain and is only sent to Discogs. Or use your own proxy (backend/discogs-proxy). Discogs images are never labelled as verified discs.")
                 }
                 Section {
-                    Text("Add the “Lunara collection” widget, touch and hold it, choose Edit Widget, tap an album slot and search by album or artist name. Pick up to 6 from the Apple Music catalog; each slot stores that exact album.")
+                    Text("Add the “Lunara collection” widget, touch and hold it, choose Edit Widget, tap an album slot, then pick from your recently played, your library and the top albums, or search by album or artist name. Pick up to 6; each slot stores that exact album.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } header: { Text("Widgets") }
                 Section("Effects") {

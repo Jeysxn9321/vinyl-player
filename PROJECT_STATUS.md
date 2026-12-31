@@ -5,6 +5,12 @@
 - Catalog search, artist discography, album tracks and charts (albums, songs, playlists) now use MusicKit. The public iTunes Search API / RSS is only the fallback when a MusicKit request fails; it plays through the system music player by store ID.
 - Goal: public App Store release. NOT compiled or tested yet for this change.
 
+## Update 2026-12-31: watch app, background audio, widget picker (NOT compiled or run)
+- Apple Watch companion (`Watch/`, target `LunaraWatch`, watchOS 10): now playing with a spinning record, previous/play/next, recently played, library, catalogue search. It remote-controls the iPhone through WatchConnectivity (`Shared/WatchProtocol.swift`, `Vinyl/Models/WatchLink.swift`); no MusicKit playback on the watch.
+- `audio` background mode on the iPhone app.
+- Collection widget picker opens with Recently played / Your library / Top albums (`suggestions.json` in the App Group, written at most hourly); search goes to 200 results in the device's store.
+- To test on devices: watch requests while the iPhone app is closed, playback started that way, widget album taps from a cold launch.
+
 ## Build
 GitHub Actions workflow "Build unsigned IPA" (`xcode-27` runner, Xcode 27.2) runs the unit tests, builds the IPA and, when the App Store Connect key secret is set, uploads to TestFlight from `main`. Screenshots workflow is manual-only and uses `-demo` sample data. On a Mac: `brew install xcodegen && xcodegen && open Vinyl.xcodeproj`.
 

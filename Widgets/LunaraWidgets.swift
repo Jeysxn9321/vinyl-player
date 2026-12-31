@@ -62,6 +62,7 @@ struct AlbumEntity: AppEntity {
         DisplayRepresentation(title: "\(title)", subtitle: "\(artist)", image: URL(string: art).map { DisplayRepresentation.Image(url: $0) })
     }
     init(id: String, title: String, artist: String, art: String) { self.id = id; self.title = title; self.artist = artist; self.art = art }
+    init(suggestion s: SuggestedAlbum) { self.init(id: s.id, title: s.title, artist: s.artist, art: s.art) }
     init?(_ r: [String: Any]) {
         guard let cid = r["collectionId"] as? Int, let t = r["collectionName"] as? String else { return nil }
         let a = ((r["artworkUrl100"] as? String) ?? "").replacingOccurrences(of: "100x100", with: "400x400")
@@ -69,7 +70,10 @@ struct AlbumEntity: AppEntity {
     }
 }
 
+/// iTunes Search rather than MusicKit: the widget extension has no MusicKit token.
 struct AlbumQuery: EntityStringQuery {
+    typealias Result = IntentItemCollection<AlbumEntity>
+
     private func fetch(_ path: String, _ items: [URLQueryItem]) async -> [AlbumEntity] {
         var c = URLComponents(string: "https://itunes.apple.com/" + path)!
         c.queryItems = items
@@ -78,16 +82,47 @@ struct AlbumQuery: EntityStringQuery {
               let rs = j["results"] as? [[String: Any]] else { return [] }
         return rs.filter { ($0["wrapperType"] as? String) == "collection" }.compactMap { AlbumEntity($0) }
     }
+
     func entities(for identifiers: [String]) async throws -> [AlbumEntity] {
-        let got = await fetch("lookup", [.init(name: "id", value: identifiers.joined(separator: ","))])
-        return identifiers.compactMap { id in got.first { $0.id == id } }
+        var found: [String: AlbumEntity] = [:]
+        for country in AlbumSuggestions.storeCountries {
+            let missing = identifiers.filter { found[$0] == nil }
+            if missing.isEmpty { break }
+            let got = await fetch("lookup", [.init(name: "id", value: missing.joined(separator: ",")),
+                                             .init(name: "country", value: country)])
+            for a in got { found[a.id] = a }
+        }
+        // Offline, or an album no store lookup returns: use what the app wrote.
+        if identifiers.contains(where: { found[$0] == nil }), let s = AlbumSuggestions.load() {
+            for a in s.recent + s.library + s.top where found[a.id] == nil { found[a.id] = AlbumEntity(suggestion: a) }
+        }
+        return identifiers.compactMap { found[$0] }
     }
-    func entities(matching string: String) async throws -> [AlbumEntity] {
-        await fetch("search", [.init(name: "term", value: string), .init(name: "media", value: "music"),
-                               .init(name: "entity", value: "album"), .init(name: "limit", value: "25")])
+
+    func entities(matching string: String) async throws -> IntentItemCollection<AlbumEntity> {
+        var got: [AlbumEntity] = []
+        for country in AlbumSuggestions.storeCountries where got.isEmpty {
+            got = await fetch("search", [.init(name: "term", value: string), .init(name: "media", value: "music"),
+                                         .init(name: "entity", value: "album"), .init(name: "limit", value: "200"),
+                                         .init(name: "country", value: country)])
+        }
+        var seen = Set<String>()
+        let unique = got.filter { seen.insert($0.id).inserted }
+        return IntentItemCollection(items: unique)
     }
-    func suggestedEntities() async throws -> [AlbumEntity] {
-        [] // the picker starts empty; the user searches by album or artist name
+
+    func suggestedEntities() async throws -> IntentItemCollection<AlbumEntity> {
+        var file = AlbumSuggestions.load() ?? AlbumSuggestions()
+        if file.top.isEmpty { file.top = await AlbumSuggestions.topAlbums(limit: AlbumSuggestions.cap) }
+        let clean = file.cleaned()
+        var sections: [IntentItemSection<AlbumEntity>] = []
+        let recent: [AlbumEntity] = clean.recent.map { AlbumEntity(suggestion: $0) }
+        let library: [AlbumEntity] = clean.library.map { AlbumEntity(suggestion: $0) }
+        let top: [AlbumEntity] = clean.top.map { AlbumEntity(suggestion: $0) }
+        if !recent.isEmpty { sections.append(IntentItemSection("Recently played", items: recent)) }
+        if !library.isEmpty { sections.append(IntentItemSection("Your library", items: library)) }
+        if !top.isEmpty { sections.append(IntentItemSection("Top albums", items: top)) }
+        return IntentItemCollection(sections: sections)
     }
 }
 
@@ -144,12 +179,12 @@ struct CollectionWidgetRoot: View {
     }
 }
 
-/// Albums typed in the widget's own settings; covers come from the Apple Music search API.
+/// Albums picked in the widget's own settings; covers are downloaded by the widget.
 struct LunaraCollectionWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "LunaraCollection", intent: CollectionIntent.self, provider: CollectionProvider()) { CollectionWidgetRoot(entry: $0) }
             .configurationDisplayName("Lunara collection")
-            .description("A shelf of albums you type in. Touch and hold, then Edit Widget.")
+            .description("Albums from Apple Music on your shelf.")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

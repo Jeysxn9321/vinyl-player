@@ -1,7 +1,9 @@
 import SwiftUI
 
 @main struct VinylApp: App {
-    @StateObject private var model = PlayerModel()
+    @StateObject private var model = PlayerModel.shared
+    /// Runs on every launch, including a background one for a watch request.
+    init() { WatchLink.shared.activate() }
     /// `-frame 740x540` renders the player at a fixed size (layout QA for foldable-sized canvases).
     static var demoSize: CGSize? {
         guard let i = CommandLine.arguments.firstIndex(of: "-frame"), i + 1 < CommandLine.arguments.count else { return nil }

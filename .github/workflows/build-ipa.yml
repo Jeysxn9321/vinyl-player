@@ -25,7 +25,7 @@ jobs:
       - name: Build
         run: |
           xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -configuration Release \
-            -sdk iphoneos -derivedDataPath build \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Package IPA
         run: |
@@ -46,11 +46,12 @@ jobs:
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           # The archive is made unsigned, then gets an ad hoc signature that carries the entitlements. The export signs it for
           # the store with Apple's cloud certificate: no development certificate is made, they would pile up to Apple's limit.
-          xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -configuration Release -sdk iphoneos \
+          xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Vinyl-store.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} archive 2>&1 | tee testflight.log | grep -E "error:|\*\* ARCHIVE"
           APP=build/Vinyl-store.xcarchive/Products/Applications/Vinyl.app
+          codesign --force --sign - "$APP/Watch/LunaraWatch.app"
           codesign --force --sign - --entitlements Config/LunaraWidgets.entitlements "$APP/PlugIns/LunaraWidgets.appex"
           codesign --force --sign - --entitlements Config/Vinyl.entitlements "$APP"
           cat > "$RUNNER_TEMP/export.plist" <<PLIST

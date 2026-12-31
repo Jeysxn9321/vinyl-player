@@ -47,3 +47,10 @@ Added the Live Activity extension, record patterns, effects and themes. Compiles
 - `AudioPlaybackIntent` buttons (play/pause, next) in `Shared/PlaybackSync.swift`.
 - Library: "Recently played" and "For you". "Add to playlist" lists library playlists or creates one (the fixed "Lunara" playlist is gone). Subscription offer sheet. `lunara://album/<digits>` from the collection widget.
 - Not compiled or run at the time of writing.
+
+## 2026-12-31 (watch companion, background audio, widget catalogue)
+- New `LunaraWatch` target and `WatchLink`; `PlayerModel.shared`, `restore(background:)` never prompts.
+- `UIBackgroundModes: [audio]`.
+- Widget `AlbumQuery` returns `IntentItemCollection` (signatures checked against Apple's AppIntents docs); `SuggestionsWriter` reads library catalogue IDs with `MusicDataRequest` (`include=catalog`).
+- Widget album taps: the pending album now survives until a connection; other-store IDs are resolved by title and artist.
+- New `VinylTests/WatchAndSuggestionsTests.swift`. Not compiled or run at the time of writing.

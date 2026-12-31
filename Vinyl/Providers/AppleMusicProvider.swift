@@ -101,6 +101,8 @@ struct AMCharts {
     private var itunes: [String: (title: String, artist: String, album: String, art: URL?, dur: Double)] = [:]
     private static let playError = "Couldn't start playback. Check your Apple Music subscription and connection."
 
+    static var isAuthorized: Bool { MusicAuthorization.currentStatus == .authorized }
+
     func authorize() async throws {
         let s = await MusicAuthorization.request()
         guard s == .authorized else { throw MusicError.denied }
@@ -217,6 +219,44 @@ struct AMCharts {
         } catch {
             return Self.playError
         }
+    }
+
+    /// Plays what the watch asked for, from the ID alone: the caches are empty after a background launch.
+    func playRemote(id: String, kind: WatchItemKind) async -> String? {
+        let gone = "Couldn't find that in Apple Music."
+        switch kind {
+        case .song:
+            guard let found = try? await song(id) else { return gone }
+            songCache[id] = found
+            return await play(songID: id, fromList: false)
+        case .album:
+            if albumCache[id] == nil {
+                var mine = MusicLibraryRequest<Album>()
+                mine.filter(matching: \.id, equalTo: MusicItemID(id))
+                if let a = try? await mine.response().items.first {
+                    albumCache[id] = a
+                    libraryIDs.insert(id)
+                } else {
+                    let r = MusicCatalogResourceRequest<Album>(matching: \.id, equalTo: MusicItemID(id))
+                    albumCache[id] = try? await r.response().items.first
+                }
+            }
+            guard albumCache[id] != nil else { return gone }
+        case .playlist:
+            if playlistCache[id] == nil {
+                var mine = MusicLibraryRequest<Playlist>()
+                mine.filter(matching: \.id, equalTo: MusicItemID(id))
+                if let p = try? await mine.response().items.first {
+                    playlistCache[id] = p
+                    libraryIDs.insert(id)
+                } else {
+                    let r = MusicCatalogResourceRequest<Playlist>(matching: \.id, equalTo: MusicItemID(id))
+                    playlistCache[id] = try? await r.response().items.first
+                }
+            }
+            guard playlistCache[id] != nil else { return gone }
+        }
+        return await play(AMItem(id: id, name: "", subtitle: "", imageURL: nil, isAlbum: kind == .album))
     }
 
     // MARK: subscription
@@ -500,15 +540,31 @@ struct AMCharts {
         return hit.map { catalogAlbum($0) }
     }
 
-    /// One album by catalogue ID (widget taps).
+    /// One album by catalogue ID (widget taps). The ID may come from another store than the account's.
     func album(id: String) async throws -> CatalogAlbum? {
-        do {
-            let r = MusicCatalogResourceRequest<Album>(matching: \.id, equalTo: MusicItemID(id))
-            return try await r.response().items.first.map { catalogAlbum($0) }
-        } catch {
-            let res = try await itunesGet("lookup", ["id": id])
-            return res.first.flatMap { Self.album($0) }
+        let r = MusicCatalogResourceRequest<Album>(matching: \.id, equalTo: MusicItemID(id))
+        if let a = try? await r.response().items.first { return catalogAlbum(a) }
+        var failure: Error?
+        for country in AlbumSuggestions.storeCountries {
+            do {
+                let res = try await itunesGet("lookup", ["id": id, "country": country])
+                guard let found = res.first.flatMap({ Self.album($0) }) else { continue }
+                return await sameAlbum(as: found) ?? found
+            } catch { failure = error }
         }
+        if let failure { throw failure }
+        return nil
+    }
+
+    /// The account's own copy of an album found in another store, matched on title and artist.
+    private func sameAlbum(as a: CatalogAlbum) async -> CatalogAlbum? {
+        var r = MusicCatalogSearchRequest(term: "\(a.title) \(a.artist)", types: [Album.self])
+        r.limit = 10
+        guard let res = try? await r.response().albums else { return nil }
+        let hit = res.first {
+            $0.title.caseInsensitiveCompare(a.title) == .orderedSame && $0.artistName.caseInsensitiveCompare(a.artist) == .orderedSame
+        }
+        return hit.map { catalogAlbum($0) }
     }
 
     func albumTracks(_ a: CatalogAlbum) async throws -> [SongItem] {
@@ -529,7 +585,11 @@ struct AMCharts {
     }
 
     private func itunesAlbumTracks(_ a: CatalogAlbum) async throws -> [SongItem] {
-        let res = try await itunesGet("lookup", ["id": a.id, "entity": "song", "limit": "200"])
+        var res: [ITResult] = []
+        for country in AlbumSuggestions.storeCountries {
+            res = try await itunesGet("lookup", ["id": a.id, "entity": "song", "limit": "200", "country": country])
+            if res.contains(where: { $0.wrapperType == "track" }) { break }
+        }
         return res.filter { $0.wrapperType == "track" }.sorted { ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0) }.compactMap { r in
             guard let id = r.trackId, let t = r.trackName else { return nil }
             let key = String(id)

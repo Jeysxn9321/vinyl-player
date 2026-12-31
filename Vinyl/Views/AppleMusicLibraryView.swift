@@ -167,6 +167,7 @@ struct AppleMusicLibraryView: View {
         Task { if let am = m.appleMusic, let c = try? await am.topCharts() { charts = c } }
         Task { if let am = m.appleMusic { recent = await am.recentlyPlayed() } }
         Task { if let am = m.appleMusic { forYou = await am.recommendations() } }
+        Task { if let am = m.appleMusic { await SuggestionsWriter.refresh(am) } }
         do { items = try await m.appleMusic?.library() ?? [] }
         catch { message = "Couldn't load your library." }
     }
