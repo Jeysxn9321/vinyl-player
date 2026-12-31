@@ -11,8 +11,11 @@ targets:
       path: Vinyl/Info.plist
       properties:
         CFBundleDisplayName: Lunara
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppleMusicUsageDescription: Vinyl shows and controls your Apple Music playback.
         CFBundleURLTypes:
           - CFBundleURLSchemes: [vinylplayer]
@@ -35,6 +38,8 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Lunara
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ALTAppGroups: [group.app.atrium.lunara]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
