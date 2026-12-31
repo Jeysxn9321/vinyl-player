@@ -6,7 +6,7 @@ import Security
 /// the real one. We try the likely spellings and use the first one the system actually grants a container for.
 /// If none works (no entitlement) `root` is nil and the widgets can only show their empty state: the app says so in Settings.
 enum SharedStore {
-    static let declared = "group.com.example.vinyl"
+    static let declared = "group.app.atrium.lunara"
 
     /// Team ID of the signing identity, read from the keychain access group the system assigns to this process.
     static var teamID: String? {
@@ -40,7 +40,7 @@ enum SharedStore {
         if let alt = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.first { c.append(alt) }
         c.append(declared)
         if let t = teamID {
-            c.append("group.\(t).com.example.vinyl")
+            c.append("group.\(t).app.atrium.lunara")
             c.append("\(declared).\(t)")
             c.append("group.\(t).\(declared)")
         }

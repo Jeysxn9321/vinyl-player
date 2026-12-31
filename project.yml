@@ -1,5 +1,5 @@
 name: Vinyl
-options: { bundleIdPrefix: com.example, deploymentTarget: { iOS: "17.0" } }
+options: { bundleIdPrefix: app.atrium, deploymentTarget: { iOS: "17.0" } }
 targets:
   Vinyl:
     type: application
@@ -18,9 +18,10 @@ targets:
           - CFBundleURLSchemes: [vinylplayer]
         LSApplicationQueriesSchemes: [spotify]
         NSSupportsLiveActivities: true
-        ALTAppGroups: [group.com.example.vinyl]
+        ITSAppUsesNonExemptEncryption: false
+        ALTAppGroups: [group.app.atrium.lunara]
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.example.vinyl
+      PRODUCT_BUNDLE_IDENTIFIER: app.atrium.lunara
       MARKETING_VERSION: "0.1"
       CURRENT_PROJECT_VERSION: "1"
       SWIFT_VERSION: "5.9"
@@ -34,11 +35,11 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Lunara
-        ALTAppGroups: [group.com.example.vinyl]
+        ALTAppGroups: [group.app.atrium.lunara]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.example.vinyl.widgets
+      PRODUCT_BUNDLE_IDENTIFIER: app.atrium.lunara.widgets
       MARKETING_VERSION: "0.1"
       CURRENT_PROJECT_VERSION: "1"
       SWIFT_VERSION: "5.9"
