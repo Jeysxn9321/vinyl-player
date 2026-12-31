@@ -138,8 +138,7 @@ struct SettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     Text(SharedStore.available ? "Last-played widget: shared storage available." : "Last-played widget: unavailable on this install (no App Group), so it stays empty.")
                         .font(.caption).foregroundStyle(SharedStore.available ? Color.secondary : Color.orange)
-                } header: { Text("Widgets") } footer: {
-                }
+                } header: { Text("Widgets") }
                 Section("Effects") {
                     Toggle("Light sheen", isOn: $sheen)
                     Toggle("Glow", isOn: $glow)
