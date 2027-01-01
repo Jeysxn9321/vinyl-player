@@ -15,11 +15,11 @@ struct LibraryView: View {
                 if let note = phone.note { Text(note).font(.footnote).foregroundStyle(.orange) }
                 if phone.searching { ProgressView() }
                 if query.isEmpty {
-                    section("Recently played", phone.library.recent)
-                    section("Library", phone.library.library)
+                    section(String(localized: "Recently played"), phone.library.recent)
+                    section(String(localized: "Library"), phone.library.library)
                 } else {
-                    section("Albums", phone.results.filter { $0.kind == .album })
-                    section("Songs", phone.results.filter { $0.kind == .song })
+                    section(String(localized: "Albums"), phone.results.filter { $0.kind == .album })
+                    section(String(localized: "Songs"), phone.results.filter { $0.kind == .song })
                 }
             }
         }

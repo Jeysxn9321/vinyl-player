@@ -56,3 +56,4 @@ Added the Live Activity extension, record patterns, effects and themes. Compiles
 - New `VinylTests/WatchAndSuggestionsTests.swift`. Not compiled or run at the time of writing.
 
 - 2026-12-31: Lyrics translation shows lines as they come, starting at the playing line, with the fast on-device model; repeated lines are asked for once, finished songs are kept, and the choice stays on for the next songs. Not tested on a device.
+- 2027-01-01: APPSTORE build switch, privacy page and manifests, Discogs notice, Japanese romanisation, crash reports, French. Not compiled or run at the time of writing.

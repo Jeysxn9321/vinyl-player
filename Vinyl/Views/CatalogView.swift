@@ -52,7 +52,7 @@ struct CatalogTarget: Identifiable {
     /// Returns an error message, or nil on success.
     func play(_ album: CatalogAlbum, songs: [SongItem], start: SongItem?) async -> String? {
         if demo { return nil }
-        guard let a = m.appleMusic else { return "Connect Apple Music first." }
+        guard let a = m.appleMusic else { return String(localized: "Connect Apple Music first.") }
         return await a.play(album: songs, start: start)
     }
 }
@@ -107,7 +107,7 @@ struct CatalogView: View {
     private var status: some View {
         VStack(spacing: 12) {
             if loading { ProgressView() }
-            Text(message ?? (loading ? "" : "Couldn't find this album.")).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+            Text(message ?? (loading ? "" : String(localized: "Couldn't find this album."))).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -118,7 +118,7 @@ struct CatalogView: View {
             if target.kind == .artist { albums = try await svc.albums(artist: target.artist, id: nil) }
             else if let id = target.albumID { single = try await svc.album(id: id) }
             else { single = try await svc.resolve(album: target.album, artist: target.artist, songID: target.songID) }
-        } catch { message = "Couldn't load this. Check your connection." }
+        } catch { message = String(localized: "Couldn't load this. Check your connection.") }
     }
 }
 
@@ -168,7 +168,7 @@ struct AlbumTracksView: View {
     func load() async {
         defer { loading = false }
         do { songs = try await CatalogService(m: m).tracks(album) }
-        catch { message = "Couldn't load the songs. Check your connection." }
+        catch { message = String(localized: "Couldn't load the songs. Check your connection.") }
     }
     func play(_ s: SongItem?) async {
         if let e = await CatalogService(m: m).play(album, songs: songs, start: s) {

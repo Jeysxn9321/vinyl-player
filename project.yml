@@ -1,5 +1,13 @@
 name: Vinyl
-options: { bundleIdPrefix: app.atrium, deploymentTarget: { iOS: "17.0" } }
+options: { bundleIdPrefix: app.atrium, deploymentTarget: { iOS: "17.0" }, developmentLanguage: en }
+# Compilation condition APPSTORE (not defined by default): an App Store build, without lyrics, translation or
+# romanisation (their source has no licence); the lyrics button opens the song in Apple Music instead.
+# Set it with: xcodebuild ... SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) APPSTORE'
+# (the "appstore" box of a manual run of the "Build unsigned IPA" workflow does this).
+settings:
+  base:
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 targets:
   Vinyl:
     type: application
@@ -12,6 +20,8 @@ targets:
       path: Vinyl/Info.plist
       properties:
         CFBundleDisplayName: Lunara
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, fr]
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
@@ -38,6 +48,8 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Lunara
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, fr]
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
@@ -58,6 +70,8 @@ targets:
       path: Watch/Info.plist
       properties:
         CFBundleDisplayName: Lunara
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, fr]
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         WKApplication: true

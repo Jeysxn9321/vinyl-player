@@ -17,6 +17,16 @@ enum Pref {
 /// Record colour presets. "auto" follows the artwork tint.
 enum VinylColor: String, CaseIterable {
     case auto, black, gold, white, blue, red
+    var title: String {
+        switch self {
+        case .auto: return String(localized: "Auto")
+        case .black: return String(localized: "Black")
+        case .gold: return String(localized: "Gold")
+        case .white: return String(localized: "White")
+        case .blue: return String(localized: "Blue")
+        case .red: return String(localized: "Red")
+        }
+    }
     var color: Color? {
         switch self {
         case .auto: return nil
@@ -57,7 +67,7 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text("Apple Music")
-                            Text(m.appleMusic == nil ? "Not connected" : "Connected").font(.caption).foregroundStyle(.secondary)
+                            Text(m.appleMusic == nil ? String(localized: "Not connected") : String(localized: "Connected")).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if m.appleMusic == nil {
@@ -82,7 +92,7 @@ struct SettingsView: View {
                                     Circle().stroke(vinylColor == c.rawValue ? Color.white : Color.white.opacity(0.25), lineWidth: vinylColor == c.rawValue ? 3 : 1)
                                         .frame(width: 38, height: 38)
                                 }.frame(minWidth: 44, minHeight: 44)
-                            }.buttonStyle(.plain).accessibilityLabel(c.rawValue.capitalized)
+                            }.buttonStyle(.plain).accessibilityLabel(c.title)
                         }
                     }
                 }
@@ -113,7 +123,7 @@ struct SettingsView: View {
                         }
                         SecureField("Paste your Discogs personal token", text: $discogsToken)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button(discogsBusy ? "Checking…" : "Connect Discogs") {
+                        Button(discogsBusy ? String(localized: "Checking…") : String(localized: "Connect Discogs")) {
                             let t = discogsToken.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !t.isEmpty else { return }
                             discogsBusy = true; discogsStatus = nil
@@ -146,15 +156,36 @@ struct SettingsView: View {
                         ForEach(AppTheme.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                     }
                 }
-                Section("About") {
-                    Text("Apple Music plays only what you start in this app.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+                helpAndAbout
             }
             .navigationTitle("Settings")
             .toolbar { Button("Done") { dismiss() } }
         }
         .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private var helpAndAbout: some View {
+        Section {
+            Button { sendReport() } label: { Label("Send a report", systemImage: "square.and.arrow.up") }
+        } header: { Text("Help") } footer: {
+            Text("Holds only technical details of crashes, and nothing you watched or listened to. Nothing is sent unless you share it.")
+        }
+        Section("About") {
+            Text("Apple Music plays only what you start in this app.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Link("Privacy policy", destination: URL(string: "https://jeysxn9321.github.io/vinyl-player/privacy.html")!)
+            // Wording required by the Discogs API terms of use.
+            Text("This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    /// The share sheet goes on top of this sheet.
+    private func sendReport() {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        var top = scene?.keyWindow?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        if let top { CrashReports.share(from: top, source: nil) }
     }
 }
 

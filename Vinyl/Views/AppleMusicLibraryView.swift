@@ -28,19 +28,19 @@ struct AppleMusicLibraryView: View {
             List {
                 if let message { Text(message).foregroundStyle(.orange) }
                 if loading { ProgressView() }
-                else if shown.isEmpty { Text(items.isEmpty ? "Your Apple Music library is empty, or access failed." : "No match.").foregroundStyle(.secondary) }
+                else if shown.isEmpty { Text(items.isEmpty ? String(localized: "Your Apple Music library is empty, or access failed.") : String(localized: "No match.")).foregroundStyle(.secondary) }
                 if query.isEmpty {
-                    if !recent.isEmpty { itemSection("Recently played", recent) }
-                    if !forYou.isEmpty { itemSection("For you", forYou) }
+                    if !recent.isEmpty { itemSection(String(localized: "Recently played"), recent) }
+                    if !forYou.isEmpty { itemSection(String(localized: "For you"), forYou) }
                     if !charts.albums.isEmpty {
-                        chartSection("Top albums") {
+                        chartSection(String(localized: "Top albums")) {
                             ForEach(charts.albums) { a in
                                 Button { album = a } label: { chartCard(a.title, a.artist, a.imageURL) }.buttonStyle(.plain)
                             }
                         }
                     }
                     if !charts.songs.isEmpty {
-                        chartSection("Top songs") {
+                        chartSection(String(localized: "Top songs")) {
                             ForEach(charts.songs) { s in
                                 Button { Task { await playSong(s) } } label: { chartCard(s.title, s.artist, s.imageURL) }
                                     .buttonStyle(.plain).queueActions(m, s)
@@ -48,7 +48,7 @@ struct AppleMusicLibraryView: View {
                         }
                     }
                     if !charts.playlists.isEmpty {
-                        chartSection("Top playlists") {
+                        chartSection(String(localized: "Top playlists")) {
                             ForEach(charts.playlists) { p in
                                 Button { selected = p } label: { chartCard(p.name, p.subtitle, p.imageURL) }.buttonStyle(.plain)
                             }
@@ -57,7 +57,7 @@ struct AppleMusicLibraryView: View {
                 } else {
                     if searching { ProgressView() }
                     else if let searchError { Text(searchError).font(.footnote).foregroundStyle(.orange) }
-                    else if results.isEmpty { Text(query.count < 2 ? "Keep typing to search Apple Music." : "Nothing found.").foregroundStyle(.secondary) }
+                    else if results.isEmpty { Text(query.count < 2 ? String(localized: "Keep typing to search Apple Music.") : String(localized: "Nothing found.")).foregroundStyle(.secondary) }
                     if !results.songs.isEmpty {
                         Section("Songs") {
                             ForEach(results.songs) { s in
@@ -106,7 +106,7 @@ struct AppleMusicLibraryView: View {
                             ArtThumb(url: item.imageURL, artwork: item.artwork, size: 48)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name).lineLimit(1)
-                                Text(item.isAlbum ? "Album, \(item.subtitle)" : item.subtitle)
+                                Text(item.isAlbum ? String(localized: "Album, \(item.subtitle)") : item.subtitle)
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
@@ -169,7 +169,7 @@ struct AppleMusicLibraryView: View {
         Task { if let am = m.appleMusic { forYou = await am.recommendations() } }
         Task { if let am = m.appleMusic { await SuggestionsWriter.refresh(am) } }
         do { items = try await m.appleMusic?.library() ?? [] }
-        catch { message = "Couldn't load your library." }
+        catch { message = String(localized: "Couldn't load your library.") }
     }
 
     func playSong(_ s: SongItem) async {
@@ -189,7 +189,7 @@ struct AppleMusicLibraryView: View {
         do { results = try await m.appleMusic?.searchAll(q) ?? AMSearch(); searchError = nil }
         catch {
             guard !Task.isCancelled else { return }
-            results = AMSearch(); searchError = "Search failed. Check your connection."
+            results = AMSearch(); searchError = String(localized: "Search failed. Check your connection.")
         }
     }
 }
@@ -227,7 +227,7 @@ struct AMArtistView: View {
             defer { loading = false }
             if CommandLine.arguments.contains("-demo") { albums = CatalogService.demoAlbums; return }
             do { albums = try await m.appleMusic?.artistAlbums(name: artist.name, id: artist.id) ?? [] }
-            catch { message = "Couldn't load this artist. Check your connection." }
+            catch { message = String(localized: "Couldn't load this artist. Check your connection.") }
         }
     }
 }

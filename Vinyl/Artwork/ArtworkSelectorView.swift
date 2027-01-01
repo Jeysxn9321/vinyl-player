@@ -42,7 +42,7 @@ struct ArtworkSelectorView: View {
 
     private var header: some View {
         VStack(spacing: 2) {
-            Text(art.query?.album ?? "Record").font(.headline).lineLimit(1)
+            Text(art.query?.album ?? String(localized: "Record")).font(.headline).lineLimit(1)
             Text(art.query?.artist ?? "").font(.subheadline).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
         }.padding(.horizontal, 24)
     }
@@ -99,13 +99,17 @@ struct ArtworkSelectorView: View {
                     .background(Capsule().fill(v.verification == .tagged ? lavender.opacity(0.35) : Color.white.opacity(0.12)))
             }
             if v.source != .streaming && v.source != .user {
-                row("Edition", [v.editionTitle, v.country].compactMap { $0 }.joined(separator: " · "))
-                row("Year", v.year); row("Format", v.format); row("Catalogue no.", v.catalogNumber)
-                row("Release match", "\(Int(v.confidence * 100))% (the release, not proof this is a label)")
+                row(String(localized: "Edition"), [v.editionTitle, v.country].compactMap { $0 }.joined(separator: " · "))
+                row(String(localized: "Year"), v.year); row(String(localized: "Format"), v.format); row(String(localized: "Catalogue no."), v.catalogNumber)
+                row(String(localized: "Release match"), String(localized: "\(Int(v.confidence * 100))% (the release, not proof this is a label)"))
             }
-            row("Source", v.source.title)
-            if let d = v.detail { row("Note", d) }
-            if let u = v.sourceURL { Link("View release at source", destination: u).font(.caption) }
+            row(String(localized: "Source"), v.source.title)
+            if let d = v.detail { row(String(localized: "Note"), d) }
+            // Discogs' API terms ask for this credit, linked to the release, wherever its data is shown.
+            if v.source == .discogs {
+                if let u = v.sourceURL { Link("Data provided by Discogs", destination: u).font(.caption) }
+                else { Text("Data provided by Discogs") }
+            } else if let u = v.sourceURL { Link("View release at source", destination: u).font(.caption) }
         }
         .font(.caption).padding(14)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.07)))
@@ -117,10 +121,10 @@ struct ArtworkSelectorView: View {
 
     private var actions: some View {
         HStack(spacing: 10) {
-            Button { art.setDefault() } label: { pill(art.defaultID == art.current.id ? "Default ✓" : "Set as default", "star") }
+            Button { art.setDefault() } label: { pill(art.defaultID == art.current.id ? String(localized: "Default ✓") : String(localized: "Set as default"), "star") }
                 .disabled(art.current.id == ArtworkVariant.streamingID || art.defaultID == art.current.id)
-            Button { art.resetToStreaming() } label: { pill("Reset", "arrow.uturn.backward") }
-            PhotosPicker(selection: $picked, matching: .images) { pill("Upload", "photo") }
+            Button { art.resetToStreaming() } label: { pill(String(localized: "Reset"), "arrow.uturn.backward") }
+            PhotosPicker(selection: $picked, matching: .images) { pill(String(localized: "Upload"), "photo") }
         }.padding(.horizontal, 20)
     }
     private func pill(_ t: String, _ icon: String) -> some View {
@@ -129,7 +133,9 @@ struct ArtworkSelectorView: View {
     }
 
     private var attribution: some View {
-        Text("Artwork data: MusicBrainz and the Cover Art Archive\(DiscogsProvider.configured != nil ? ", and Discogs" : "") (community-maintained; images remain the property of their rights holders). Images are matched automatically and may be wrong. Only images tagged as a disc by the database are called labels.")
+        Text(DiscogsProvider.configured != nil
+             ? String(localized: "Artwork data: MusicBrainz and the Cover Art Archive, and Discogs (community-maintained; images remain the property of their rights holders). Images are matched automatically and may be wrong. Only images tagged as a disc by the database are called labels.")
+             : String(localized: "Artwork data: MusicBrainz and the Cover Art Archive (community-maintained; images remain the property of their rights holders). Images are matched automatically and may be wrong. Only images tagged as a disc by the database are called labels."))
             .font(.caption2).foregroundStyle(.white.opacity(0.4)).multilineTextAlignment(.center).padding(.horizontal, 28)
     }
 }

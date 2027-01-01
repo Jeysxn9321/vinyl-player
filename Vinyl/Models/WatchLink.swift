@@ -7,7 +7,7 @@ import WatchConnectivity
 /// A request may launch the app in the background with no UI, so this restores Apple Music itself.
 @MainActor final class WatchLink: NSObject {
     static let shared = WatchLink()
-    private static let openPhone = "Open Lunara on your iPhone."
+    private static let openPhone = String(localized: "Open Lunara on your iPhone.")
     private var bag: AnyCancellable?
     private var sent: WatchState?
     private var coverCache: (image: UIImage, data: Data?)?
@@ -76,7 +76,7 @@ import WatchConnectivity
     }
 
     private func answer(_ request: WatchRequest?) async -> WatchReply {
-        guard let request else { return .failed("Update Lunara on your iPhone and watch.") }
+        guard let request else { return .failed(String(localized: "Update Lunara on your iPhone and watch.")) }
         let background = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
         defer { UIApplication.shared.endBackgroundTask(background) }
         await model.restore(background: true)   // does nothing when already connected
@@ -105,7 +105,7 @@ import WatchConnectivity
         case .library:
             return .library(await library(am).fitted())
         case .search(let term):
-            guard let found = try? await am.searchAll(term) else { return .failed("Search failed.") }
+            guard let found = try? await am.searchAll(term) else { return .failed(String(localized: "Search failed.")) }
             let albums = found.albums.prefix(15).map {
                 WatchItem(id: $0.id, kind: .album, title: $0.title, subtitle: $0.artist, art: WatchItem.web($0.imageURL))
             }

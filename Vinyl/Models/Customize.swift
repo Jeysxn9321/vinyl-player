@@ -2,12 +2,28 @@ import SwiftUI
 
 enum VinylPattern: String, CaseIterable {
     case plain, splatter, marble, swirl
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .plain: return String(localized: "Plain")
+        case .splatter: return String(localized: "Splatter")
+        case .marble: return String(localized: "Marble")
+        case .swirl: return String(localized: "Swirl")
+        }
+    }
 }
 
 enum AppTheme: String, CaseIterable {
     case auto, midnight, ember, ocean, forest, mono
-    var title: String { self == .auto ? "From artwork" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .auto: return String(localized: "From artwork")
+        case .midnight: return String(localized: "Midnight")
+        case .ember: return String(localized: "Ember")
+        case .ocean: return String(localized: "Ocean")
+        case .forest: return String(localized: "Forest")
+        case .mono: return String(localized: "Mono")
+        }
+    }
     var colors: [Color]? {
         switch self {
         case .auto: return nil
@@ -99,13 +115,23 @@ struct DustLayer: View {
 enum LabelStyle: String, CaseIterable {
     case artwork, solid, text
     var title: String {
-        switch self { case .artwork: return "Artwork"; case .solid: return "Solid"; case .text: return "Title" }
+        switch self {
+        case .artwork: return String(localized: "Artwork")
+        case .solid: return String(localized: "Solid")
+        case .text: return String(localized: "Title")
+        }
     }
 }
 
 enum LabelSize: String, CaseIterable {
     case small, medium, large
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .small: return String(localized: "Small")
+        case .medium: return String(localized: "Medium")
+        case .large: return String(localized: "Large")
+        }
+    }
     var factor: CGFloat { switch self { case .small: return 0.8; case .medium: return 1; case .large: return 1.25 } }
     /// Multiplier on the per-layout label scale, capped so the label stays inside the innermost groove
     /// (the grooves start at about 0.62 of the disc diameter) and clear of the tonearm.

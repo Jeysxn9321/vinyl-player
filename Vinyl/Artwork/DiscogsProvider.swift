@@ -35,11 +35,11 @@ struct DiscogsProvider: ArtworkProvider {
     static func checkToken(_ t: String) async -> String? {
         var r = ArtworkNet.request(URL(string: "https://api.discogs.com/oauth/identity")!)
         r.setValue("Discogs token=\(t)", forHTTPHeaderField: "Authorization")
-        guard let (_, resp) = try? await ArtworkNet.session.data(for: r), let h = resp as? HTTPURLResponse else { return "Couldn't reach Discogs." }
+        guard let (_, resp) = try? await ArtworkNet.session.data(for: r), let h = resp as? HTTPURLResponse else { return String(localized: "Couldn't reach Discogs.") }
         switch h.statusCode {
         case 200: return nil
-        case 401: return "Discogs rejected this token."
-        default: return "Discogs answered HTTP \(h.statusCode)."
+        case 401: return String(localized: "Discogs rejected this token.")
+        default: return String(localized: "Discogs answered HTTP \(h.statusCode).")
         }
     }
 

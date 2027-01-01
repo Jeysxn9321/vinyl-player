@@ -134,16 +134,17 @@ final class ArtworkCenter: ObservableObject {
     /// One honest sentence for the selector.
     var summary: String {
         switch status {
-        case .loading: return "Looking for vinyl artwork…"
-        case .offline: return "Couldn't reach the artwork databases. The streaming cover stays."
-        case .disabled: return "Automatic lookup is off in Settings."
+        case .loading: return String(localized: "Looking for vinyl artwork…")
+        case .offline: return String(localized: "Couldn't reach the artwork databases. The streaming cover stays.")
+        case .disabled: return String(localized: "Automatic lookup is off in Settings.")
         case .idle: return ""
         case .done:
             let labels = variants.filter { $0.verification == .tagged }.count
             let others = variants.filter { $0.source != .streaming && $0.source != .user && $0.verification == .unverified }.count
-            if labels > 0 { return "\(labels) image\(labels == 1 ? "" : "s") tagged as vinyl labels by the community database." }
-            if others > 0 { return "No verified vinyl label found. These images belong to vinyl editions but aren't confirmed labels." }
-            return "No verified vinyl label found, so the streaming cover stays."
+            if labels == 1 { return String(localized: "1 image tagged as vinyl label by the community database.") }
+            if labels > 1 { return String(localized: "\(labels) images tagged as vinyl labels by the community database.") }
+            if others > 0 { return String(localized: "No verified vinyl label found. These images belong to vinyl editions but aren't confirmed labels.") }
+            return String(localized: "No verified vinyl label found, so the streaming cover stays.")
         }
     }
 }

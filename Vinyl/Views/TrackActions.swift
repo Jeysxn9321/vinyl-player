@@ -15,11 +15,11 @@ enum TrackActions {
     }
 
     static func addToAppleLibrary(_ id: String) async -> String? {
-        guard isStoreID(id) else { return "This song has no Apple Music store ID (it may already be a library item)." }
-        guard await authorized() else { return "Allow Media & Apple Music access in Settings to add songs." }
+        guard isStoreID(id) else { return String(localized: "This song has no Apple Music store ID (it may already be a library item).") }
+        guard await authorized() else { return String(localized: "Allow Media & Apple Music access in Settings to add songs.") }
         return await withCheckedContinuation { c in
             MPMediaLibrary.default().addItem(withProductID: id) { _, e in
-                c.resume(returning: e == nil ? nil : "Apple Music couldn't add that song.")
+                c.resume(returning: e == nil ? nil : String(localized: "Apple Music couldn't add that song."))
             }
         }
     }
@@ -68,19 +68,19 @@ struct AddToPlaylistView: View {
         defer { loading = false }
         guard !CommandLine.arguments.contains("-demo"), let am = m.appleMusic else { return }
         do { playlists = try await am.myPlaylists() }
-        catch { message = "Couldn't load your playlists." }
+        catch { message = String(localized: "Couldn't load your playlists.") }
     }
     func add(_ p: Playlist) async {
         guard let am = m.appleMusic else { return }
         busy = true; defer { busy = false }
         if let e = await am.add(songID: trackID, to: p) { message = e }
-        else { m.flash("Added to \(p.name)"); dismiss() }
+        else { m.flash(String(localized: "Added to \(p.name)")); dismiss() }
     }
     func create() async {
         guard let am = m.appleMusic else { return }
         let title = trimmed
         busy = true; defer { busy = false }
         if let e = await am.createPlaylist(named: title, songID: trackID) { message = e }
-        else { m.flash("Added to \(title)"); dismiss() }
+        else { m.flash(String(localized: "Added to \(title)")); dismiss() }
     }
 }

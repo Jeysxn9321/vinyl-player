@@ -26,8 +26,8 @@ struct QueueActions: ViewModifier {
         Task {
             let err: String?
             if let am = m.appleMusic { err = await am.enqueue(song, next: next) }
-            else { err = "Apple Music isn't connected." }
-            withAnimation { note = err ?? (next ? "Playing next" : "Added to queue") }
+            else { err = String(localized: "Apple Music isn't connected.") }
+            withAnimation { note = err ?? (next ? String(localized: "Playing next") : String(localized: "Added to queue")) }
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             withAnimation { note = nil }
         }

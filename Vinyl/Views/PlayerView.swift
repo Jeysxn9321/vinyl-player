@@ -80,7 +80,7 @@ import Combine
     }
     func saveCurrent() async {
         guard let t = state.track else { return }
-        if let err = await TrackActions.addToAppleLibrary(t.id) { flash(err) } else { saved.insert(t.id); flash("Added to your library") }
+        if let err = await TrackActions.addToAppleLibrary(t.id) { flash(err) } else { saved.insert(t.id); flash(String(localized: "Added to your library")) }
     }
 
     private var artTask: Task<Void, Never>?
@@ -205,6 +205,9 @@ struct PlayerView: View {
     @State private var showArtwork = CommandLine.arguments.contains("-artwork")
     @State private var showAddToPlaylist = false
     @State private var showLyrics = CommandLine.arguments.contains("-lyrics")
+#if APPSTORE
+    @Environment(\.openURL) private var openURL
+#endif
     @State private var catalog: CatalogTarget? = {
         let a = CommandLine.arguments
         if a.contains("-artistpage") { return CatalogTarget(kind: .artist, artist: "Demo Artist") }
@@ -256,7 +259,9 @@ struct PlayerView: View {
         .sheet(isPresented: $showSettings) { SettingsView(m: m) }
         .sheet(isPresented: $showQueue) { QueueView(m: m) }
         .sheet(isPresented: $showAM) { AppleMusicLibraryView(m: m) }
+#if !APPSTORE
         .fullScreenCover(isPresented: $showLyrics) { LyricsView(m: m) }
+#endif
         .sheet(isPresented: $showAddToPlaylist) { AddToPlaylistView(m: m, trackID: m.state.track?.id ?? "") }
         .sheet(item: $catalog) { CatalogView(m: m, target: $0) }
         .sheet(isPresented: $showArtwork) { ArtworkSelectorView(art: m.artwork, streamingCover: m.art) }
@@ -311,7 +316,7 @@ struct PlayerView: View {
                 .offset(x: x0 + d * 0.985 - aw * 1.1, y: y0 + d * 0.03 - aw * 1.1)
             VStack(alignment: .leading, spacing: 4) {
                 Spacer()
-                Button { openAlbum() } label: { Text(m.state.track?.title ?? "Nothing playing").font(.title2.bold()).lineLimit(2).multilineTextAlignment(.leading) }
+                Button { openAlbum() } label: { Text(m.state.track?.title ?? String(localized: "Nothing playing")).font(.title2.bold()).lineLimit(2).multilineTextAlignment(.leading) }
                     .buttonStyle(.plain).foregroundStyle(.white).accessibilityHint("Opens the album")
                 Button { openArtist() } label: { Text(m.state.track?.artist ?? "").font(.subheadline).foregroundStyle(tintLight).lineLimit(1) }
                     .buttonStyle(.plain).accessibilityHint("Opens the artist's discography")
@@ -326,7 +331,7 @@ struct PlayerView: View {
                         Task { await m.provider?.setShuffle(!m.state.shuffle) }
                     } label: { modeIcon("shuffle", on: m.state.shuffle) }.accessibilityLabel("Shuffle")
                     Spacer()
-                    btn("backward.fill", "Previous") { await m.provider?.previous() }
+                    btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
                         Task { if m.state.isPlaying { await m.provider?.pause() } else { await m.provider?.play() } }
@@ -336,8 +341,8 @@ struct PlayerView: View {
                             .background(Circle().fill(Color.black.opacity(0.35)))
                             .overlay(Circle().stroke(tintLight.opacity(0.9), lineWidth: 2))
                             .shadow(color: tintLight.opacity(0.6), radius: 14)
-                    }.accessibilityLabel(m.state.isPlaying ? "Pause" : "Play")
-                    btn("forward.fill", "Next") { await m.provider?.next() }
+                    }.accessibilityLabel(m.state.isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+                    btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
                     Spacer()
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
@@ -434,7 +439,7 @@ struct PlayerView: View {
     func info(_ progress: Bool) -> some View {
         VStack(spacing: 14) {
         VStack(spacing: 4) {
-                        Button { openAlbum() } label: { Text(m.state.track?.title ?? "Nothing playing").font(.title3.bold()) }
+                        Button { openAlbum() } label: { Text(m.state.track?.title ?? String(localized: "Nothing playing")).font(.title3.bold()) }
                             .buttonStyle(.plain).accessibilityHint("Opens the album")
                         Button { openArtist() } label: { Text(m.state.track?.artist ?? "").font(.subheadline).foregroundStyle(.white.opacity(0.65)) }
                             .buttonStyle(.plain).accessibilityHint("Opens the artist's discography")
@@ -460,7 +465,7 @@ struct PlayerView: View {
 
     var pillText: String {
         // state.provider is only set once the provider has actually answered.
-        return m.state.provider == nil ? "Connecting to Apple Music" : "Apple Music connected. Pick something from the library button"
+        return m.state.provider == nil ? String(localized: "Connecting to Apple Music") : String(localized: "Apple Music connected. Pick something from the library button")
     }
 
     /// Controls fade out like the reference video; a tap brings them back for a few seconds.
@@ -487,6 +492,14 @@ struct PlayerView: View {
             catalog = CatalogTarget(kind: .album, artist: "", albumID: id)
         }
     }
+
+#if APPSTORE
+    func openInAppleMusic() {
+        reveal()
+        guard !CommandLine.arguments.contains("-demo"), let t = m.state.track, let am = m.appleMusic else { return }
+        Task { if let u = await am.appleMusicURL(for: t) { openURL(u) } }
+    }
+#endif
 
     func openArtist() {
         guard let t = m.state.track, !t.artist.isEmpty else { return }
@@ -515,7 +528,12 @@ struct PlayerView: View {
                 Button { showAddToPlaylist = true } label: { Label("Add to playlist…", systemImage: "text.badge.plus") }
             } label: { utilIcon(m.state.track.map { m.saved.contains($0.id) } == true ? "heart.fill" : "heart") }
                 .accessibilityLabel("Save or add to playlist").disabled(m.state.track == nil)
+#if APPSTORE
+            Button { openInAppleMusic() } label: { utilIcon("arrow.up.forward.app") }
+                .accessibilityLabel("Open in Apple Music").disabled(m.state.track == nil)
+#else
             Button { showLyrics = true } label: { utilIcon("quote.bubble") }.accessibilityLabel("Lyrics")
+#endif
             Menu {
                 if let d = m.sleepDeadline {
                     Text("Pauses at \(d.formatted(date: .omitted, time: .shortened))")
@@ -552,12 +570,12 @@ struct PlayerView: View {
 
     var controlsRow: some View {
         HStack(spacing: 24) {
-            btn(m.state.isPlaying ? "pause.fill" : "play.fill", m.state.isPlaying ? "Pause" : "Play") {
+            btn(m.state.isPlaying ? "pause.fill" : "play.fill", m.state.isPlaying ? String(localized: "Pause") : String(localized: "Play")) {
                 if m.state.isPlaying { await m.provider?.pause() } else { await m.provider?.play() }
             }
             Spacer()
-            btn("backward.fill", "Previous") { await m.provider?.previous() }
-            btn("forward.fill", "Next") { await m.provider?.next() }
+            btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
+            btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
             if showsLibraryButton {
                 Button { showAM = true } label: {
                     Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
@@ -569,9 +587,15 @@ struct PlayerView: View {
             Button { showQueue = true } label: {
                 Image(systemName: "list.bullet").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Queue")
+#if APPSTORE
+            Button { openInAppleMusic() } label: {
+                Image(systemName: "arrow.up.forward.app").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
+            }.accessibilityLabel("Open in Apple Music").disabled(m.state.track == nil)
+#else
             Button { showLyrics = true } label: {
                 Image(systemName: "quote.bubble").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Lyrics")
+#endif
         }
         .opacity(showControls ? 1 : 0)
         .allowsHitTesting(showControls)
@@ -584,12 +608,12 @@ struct PlayerView: View {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
                             Task { await m.provider?.setShuffle(!m.state.shuffle) }
                         } label: { modeIcon("shuffle", on: m.state.shuffle) }.accessibilityLabel("Shuffle")
-                        btn("backward.fill", "Previous") { await m.provider?.previous() }
+                        btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
                         btn(m.state.isPlaying ? "pause.circle.fill" : "play.circle.fill",
-                            m.state.isPlaying ? "Pause" : "Play", big: true) {
+                            m.state.isPlaying ? String(localized: "Pause") : String(localized: "Play"), big: true) {
                             if m.state.isPlaying { await m.provider?.pause() } else { await m.provider?.play() }
                         }
-                        btn("forward.fill", "Next") { await m.provider?.next() }
+                        btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
                             Task { await m.provider?.setRepeat(m.state.repeatMode.next) }
