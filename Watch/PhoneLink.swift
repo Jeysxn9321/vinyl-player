@@ -45,7 +45,7 @@ import WatchConnectivity
         defer { searching = false }
         if case .results(let r)? = await send(.search(term)) {
             results = r
-            if r.isEmpty { note = "Nothing found." }
+            if r.isEmpty { note = String(localized: "Nothing found.") }
         }
     }
 

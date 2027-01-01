@@ -66,7 +66,7 @@ struct AMTracksView: View {
 
     var body: some View {
         List {
-            Button { Task { await playAll() } } label: { Label(item.isAlbum ? "Play album" : "Play playlist", systemImage: "play.circle.fill") }
+            Button { Task { await playAll() } } label: { Label(item.isAlbum ? String(localized: "Play album") : String(localized: "Play playlist"), systemImage: "play.circle.fill") }
             if let message { Text(message).foregroundStyle(.orange) }
             if loading { ProgressView() }
             else if songs.isEmpty { Text("No songs found.").foregroundStyle(.secondary) }
@@ -82,7 +82,7 @@ struct AMTracksView: View {
         defer { loading = false }
         if demo { songs = DemoSongs.all; return }
         do { songs = try await m.appleMusic?.tracks(of: item) ?? [] }
-        catch { message = "Couldn't load the songs. Check your connection." }
+        catch { message = String(localized: "Couldn't load the songs. Check your connection.") }
     }
     func play(_ s: SongItem) async {
         if demo { onPlayed(); return }

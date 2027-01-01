@@ -37,7 +37,7 @@ struct TransportButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             Button(intent: LunaraToggleIntent()) { icon(isPlaying ? "pause.fill" : "play.fill") }
-                .accessibilityLabel(isPlaying ? "Pause" : "Play")
+                .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
             Button(intent: LunaraNextIntent()) { icon("forward.fill") }
                 .accessibilityLabel("Next")
         }.buttonStyle(.plain)

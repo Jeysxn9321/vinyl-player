@@ -25,18 +25,18 @@ struct NowPlayingView: View {
 
     private var titles: some View {
         VStack(spacing: 0) {
-            Text(state.title.isEmpty ? "Nothing playing" : state.title).font(.headline).lineLimit(1)
+            Text(state.title.isEmpty ? String(localized: "Nothing playing") : state.title).font(.headline).lineLimit(1)
             Text(phone.note ?? state.artist).font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
         }
     }
 
     private var controls: some View {
         HStack(spacing: 6) {
-            button("backward.fill", "Previous") { phone.command(.previous) }
-            button(state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? "Pause" : "Play") {
+            button("backward.fill", String(localized: "Previous")) { phone.command(.previous) }
+            button(state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? String(localized: "Pause") : String(localized: "Play")) {
                 phone.command(state.isPlaying ? .pause : .play)
             }
-            button("forward.fill", "Next") { phone.command(.next) }
+            button("forward.fill", String(localized: "Next")) { phone.command(.next) }
         }
     }
 

@@ -11,12 +11,12 @@ enum ArtworkKind: String, Codable {
 
     var title: String {
         switch self {
-        case .streaming: return "Streaming cover"
-        case .vinylLabel: return "Vinyl label"
-        case .sideA: return "Side A label"
-        case .sideB: return "Side B label"
-        case .edition: return "Edition artwork"
-        case .custom: return "Your artwork"
+        case .streaming: return String(localized: "Streaming cover")
+        case .vinylLabel: return String(localized: "Vinyl label")
+        case .sideA: return String(localized: "Side A label")
+        case .sideB: return String(localized: "Side B label")
+        case .edition: return String(localized: "Edition artwork")
+        case .custom: return String(localized: "Your artwork")
         }
     }
 }
@@ -30,10 +30,10 @@ enum Verification: String, Codable {
 
     var badge: String {
         switch self {
-        case .streaming: return "Streaming"
-        case .tagged: return "Tagged as vinyl label"
-        case .unverified: return "Not verified as label"
-        case .user: return "Yours"
+        case .streaming: return String(localized: "Streaming")
+        case .tagged: return String(localized: "Tagged as vinyl label")
+        case .unverified: return String(localized: "Not verified as label")
+        case .user: return String(localized: "Yours")
         }
     }
 }
@@ -42,10 +42,10 @@ enum ArtworkSource: String, Codable {
     case streaming, musicBrainz, discogs, user
     var title: String {
         switch self {
-        case .streaming: return "Streaming service"
+        case .streaming: return String(localized: "Streaming service")
         case .musicBrainz: return "MusicBrainz + Cover Art Archive"
         case .discogs: return "Discogs"
-        case .user: return "You"
+        case .user: return String(localized: "You")
         }
     }
 }

@@ -67,19 +67,19 @@ struct AMCharts {
     /// Adds a song after the current one (`next`) or at the end of the queue.
     func enqueue(_ s: SongItem, next: Bool) async -> String? {
         if useMP {
-            guard TrackActions.isStoreID(s.id) else { return "This song can't join the current queue. Start it from its own list." }
+            guard TrackActions.isStoreID(s.id) else { return String(localized: "This song can't join the current queue. Start it from its own list.") }
             let d = MPMusicPlayerStoreQueueDescriptor(storeIDs: [s.id])
             if next { mp.prepend(d) } else { mp.append(d) }
             publish(); return nil
         }
-        guard player.queue.currentEntry != nil else { return "Start playing something first, then queue songs." }
+        guard player.queue.currentEntry != nil else { return String(localized: "Start playing something first, then queue songs.") }
         let pos: ApplicationMusicPlayer.Queue.EntryInsertionPosition = next ? .afterCurrentEntry : .tail
         do {
             if let t = trackCache[s.id] ?? current.first(where: { $0.id.rawValue == s.id }) { try await player.queue.insert(t, position: pos) }
             else if let song = songCache[s.id] { try await player.queue.insert(song, position: pos) }
-            else { return "This song can't join the current queue. Start it from its own list." }
+            else { return String(localized: "This song can't join the current queue. Start it from its own list.") }
             return nil
-        } catch { return "Couldn't add that song." }
+        } catch { return String(localized: "Couldn't add that song.") }
     }
     // MusicKit objects seen so far, by ID, so they can be opened and played later.
     private var playlistCache: [String: Playlist] = [:]
@@ -99,7 +99,7 @@ struct AMCharts {
     private var subscription: MusicSubscription?
     private var libraryIDs = Set<String>()   // the user's own items, which may play without a subscription
     private var itunes: [String: (title: String, artist: String, album: String, art: URL?, dur: Double)] = [:]
-    private static let playError = "Couldn't start playback. Check your Apple Music subscription and connection."
+    private static let playError = String(localized: "Couldn't start playback. Check your Apple Music subscription and connection.")
 
     static var isAuthorized: Bool { MusicAuthorization.currentStatus == .authorized }
 
@@ -134,7 +134,7 @@ struct AMCharts {
         for p in pRes.items {
             libraryIDs.insert(p.id.rawValue)
             playlistCache[p.id.rawValue] = p
-            out.append(AMItem(id: p.id.rawValue, name: p.name, subtitle: "Playlist",
+            out.append(AMItem(id: p.id.rawValue, name: p.name, subtitle: String(localized: "Playlist"),
                               imageURL: p.artwork?.url(width: 600, height: 600), isAlbum: false, artwork: p.artwork))
         }
         for a in aRes.items {
@@ -196,7 +196,7 @@ struct AMCharts {
                 mp.play()
                 publish()
                 return nil
-            } else { return "That song is no longer available. Go back and reopen it." }
+            } else { return String(localized: "That song is no longer available. Go back and reopen it.") }
             try await player.play()
             publish()
             return nil
@@ -212,7 +212,7 @@ struct AMCharts {
             useMP = false; mp.stop()
             if item.isAlbum, let a = albumCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [a]) }
             else if let p = playlistCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [p]) }
-            else { return "That item is no longer available. Reopen the library." }
+            else { return String(localized: "That item is no longer available. Reopen the library.") }
             try await player.play()
             publish()
             return nil
@@ -223,7 +223,7 @@ struct AMCharts {
 
     /// Plays what the watch asked for, from the ID alone: the caches are empty after a background launch.
     func playRemote(id: String, kind: WatchItemKind) async -> String? {
-        let gone = "Couldn't find that in Apple Music."
+        let gone = String(localized: "Couldn't find that in Apple Music.")
         switch kind {
         case .song:
             guard let found = try? await song(id) else { return gone }
@@ -299,6 +299,25 @@ struct AMCharts {
         return Array(out.prefix(30))
     }
 
+#if APPSTORE
+    /// The song's page in Apple Music, which shows its lyrics. A library song may have no address of its own:
+    /// the catalogue is then searched, and the last resort is Apple Music's own search page.
+    func appleMusicURL(for t: Track) async -> URL? {
+        if let u = (try? await song(t.id))?.url { return u }
+        var r = MusicCatalogSearchRequest(term: "\(t.title) \(t.artist)", types: [Song.self])
+        r.limit = 10
+        if let hits = try? await r.response().songs {
+            let hit = hits.first {
+                $0.title.caseInsensitiveCompare(t.title) == .orderedSame && $0.artistName.caseInsensitiveCompare(t.artist) == .orderedSame
+            }
+            if let u = hit?.url { return u }
+        }
+        var c = URLComponents(string: "https://music.apple.com/search")!
+        c.queryItems = [URLQueryItem(name: "term", value: "\(t.title) \(t.artist)")]
+        return c.url
+    }
+#endif
+
     // MARK: adding to playlists
     func myPlaylists() async throws -> [Playlist] {
         let res = try await MusicLibraryRequest<Playlist>().response()
@@ -319,25 +338,25 @@ struct AMCharts {
 
     /// Returns an error message, or nil on success.
     func add(songID: String, to playlist: Playlist) async -> String? {
-        guard let s = try? await song(songID) else { return "Couldn't find this song in Apple Music." }
+        guard let s = try? await song(songID) else { return String(localized: "Couldn't find this song in Apple Music.") }
         do {
             _ = try await MusicLibrary.shared.add(s, to: playlist)
             return nil
         } catch is URLError {
-            return "Couldn't add that song. Check your connection."
+            return String(localized: "Couldn't add that song. Check your connection.")
         } catch {
-            return "Apple Music doesn't allow adding to this playlist."
+            return String(localized: "Apple Music doesn't allow adding to this playlist.")
         }
     }
 
     /// Creates a playlist that starts with the song. Returns an error message, or nil on success.
     func createPlaylist(named name: String, songID: String) async -> String? {
-        guard let s = try? await song(songID) else { return "Couldn't find this song in Apple Music." }
+        guard let s = try? await song(songID) else { return String(localized: "Couldn't find this song in Apple Music.") }
         do {
             _ = try await MusicLibrary.shared.createPlaylist(name: name, description: nil, authorDisplayName: nil, items: [s])
             return nil
         } catch {
-            return "Couldn't create the playlist."
+            return String(localized: "Couldn't create the playlist.")
         }
     }
 
@@ -364,7 +383,7 @@ struct AMCharts {
     }
     private func playlistItem(_ p: Playlist) -> AMItem {
         playlistCache[p.id.rawValue] = p
-        let by = p.curatorName.map { "Playlist, \($0)" } ?? "Playlist"
+        let by = p.curatorName.map { String(localized: "Playlist, \($0)") } ?? String(localized: "Playlist")
         return AMItem(id: p.id.rawValue, name: p.name, subtitle: by,
                       imageURL: p.artwork?.url(width: 600, height: 600), isAlbum: false, artwork: p.artwork)
     }
@@ -599,7 +618,7 @@ struct AMCharts {
     }
     /// Plays the album's songs in order, starting at `start` when given.
     func play(album songs: [SongItem], start: SongItem?) async -> String? {
-        guard !songs.isEmpty else { return "No songs to play." }
+        guard !songs.isEmpty else { return String(localized: "No songs to play.") }
         if await offerIfNeeded(start?.id ?? songs[0].id) { return Self.offered }
         let list = songs.compactMap { trackCache[$0.id] }
         if list.count == songs.count {

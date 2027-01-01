@@ -43,8 +43,8 @@ enum MusicError: LocalizedError {
     case denied, unavailable
     var errorDescription: String? {
         switch self {
-        case .denied: return "Access was denied."
-        case .unavailable: return "Not available."
+        case .denied: return String(localized: "Access was denied.")
+        case .unavailable: return String(localized: "Not available.")
         }
     }
 }
