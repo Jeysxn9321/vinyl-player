@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSAppleMusicUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunara plays music from your Apple Music library and the Apple Music catalogue."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunara fait jouer la musique de votre bibliothèque et du catalogue Apple Music."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
