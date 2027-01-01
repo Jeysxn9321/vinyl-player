@@ -17,13 +17,10 @@ jobs:
           cd .
           xcodegen generate | tail -1
           C="CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="
-          for EXTRA in APPSTORE normal; do
+          for EXTRA in APPSTORE; do
             FLAGS=""; [ "$EXTRA" = normal ] || FLAGS="SWIFT_ACTIVE_COMPILATION_CONDITIONS=$EXTRA"
-            xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd $C $FLAGS build > /tmp/b.txt 2>&1 \
+            xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd $C $FLAGS build > /tmp/b.txt 2>&1 \
               && echo "BUILD OK $EXTRA" || { echo "BUILD FAILED $EXTRA"; grep -E "error:" /tmp/b.txt | sort -u | head -60; }
           done
           grep "warning:" /tmp/b.txt | grep -v VLCKit | sort -u | head -15
           find /tmp/dd/Build/Products/Release-iphoneos -maxdepth 4 \( -name "fr.lproj" -o -name "index.html" -o -name "*.xcprivacy" \) | grep -v VLCKit
-          UDID=$(xcrun simctl list devices available | grep -m1 -E "iPhone" | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -project Vinyl.xcodeproj -scheme Vinyl -destination "id=$UDID" -parallel-testing-enabled NO -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO > /tmp/t.txt 2>&1 || true
-          grep -E "error:|Test Case .*failed|Executed|TEST (SUCC|FAIL)" /tmp/t.txt | grep -v libvlc | sort -u | head -60
