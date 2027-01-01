@@ -1,5 +1,13 @@
 # Project status
 
+## Update 2027-01-01: App Store preparation, Japanese romanisation, crash reports, French (NOT compiled or run)
+- `APPSTORE` compilation condition (off by default): leaves out lyrics, translation and romanisation (`LyricsView.swift`, `Romaniser.swift`, their tests); the lyrics button becomes "Open in Apple Music". Turn it on with the **appstore** box of a manual "Build unsigned IPA" run, or `SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) APPSTORE'` on the xcodebuild line. Neither build variant has been compiled yet.
+- `docs/privacy.html` (needs GitHub Pages on `/docs` of `main`), `docs/app-store.md` (what the owner still has to do), `PrivacyInfo.xcprivacy` in `Vinyl/`, `Widgets/`, `Watch/`, Discogs notice and credit.
+- Japanese songs (any kana) are romanised word by word with the Japanese tokenizer.
+- Crash and hang reports kept on the device (`Vinyl/Models/CrashReports.swift`), shared only from Settings, "Send a report".
+- French String Catalogs in `Vinyl/`, `Widgets/`, `Watch/`. A new string in `Shared/` needs its key in both the app's and the widgets' catalog.
+- To test on devices: French on all three (including widget picker), the share sheet on iPad, a Japanese song's romanisation, "Open in Apple Music" in an appstore build.
+
 ## Update 2026-12-31: Apple Music only
 - Apple Music only since 2026-12-31; Spotify removed (provider, playlist browser, sign-in, URL scheme). At launch the app deletes what the old builds had stored for it.
 - Catalog search, artist discography, album tracks and charts (albums, songs, playlists) now use MusicKit. The public iTunes Search API / RSS is only the fallback when a MusicKit request fails; it plays through the system music player by store ID.
@@ -28,5 +36,5 @@ GitHub Actions workflow "Build unsigned IPA" (`xcode-27` runner, Xcode 27.2) run
 - Library artwork has no web URL, so a button-driven track change can leave the record tinted until the app syncs.
 - Apple Music plays only what is started in this app.
 - "Vinyl sides" is a half-by-track-count estimate, not pressing data.
-- Romanisation reads kanji as Chinese, so Japanese lyrics are often wrong.
+- Japanese romanisation depends on the system dictionary; names and unusual readings can be wrong. A Chinese song that contains kana is read as Japanese.
 - Artwork matching uses title and artist only; "Release match" is about the release, not proof of a label.
