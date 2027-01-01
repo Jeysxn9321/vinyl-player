@@ -1,3 +1,5 @@
+// Left out of App Store builds (compilation condition APPSTORE): the lyrics source has no licence.
+#if !APPSTORE
 import SwiftUI
 import NaturalLanguage
 #if canImport(Translation)
@@ -94,6 +96,7 @@ struct LyricsView: View {
     enum Mode { case original, romanised, translated }
     @State private var mode = Mode.original
     @State private var translations: [Int: String] = [:]
+    @State private var romanised: [Int: String] = [:]
     @State private var transTrigger = 0
     @State private var transNote: String?
     @State private var transFor: String?
@@ -129,7 +132,7 @@ struct LyricsView: View {
         .preferredColorScheme(.dark)
         .task(id: m.state.track?.id) { await load() }
         .modifier(TranslateIfPossible(lines: currentLines, source: transSource, from: transFrom, trigger: transTrigger,
-                                      some: { received($0, finished: $1) }, fail: { transNote = "Couldn't translate this song." }))
+                                      some: { received($0, finished: $1) }, fail: { transNote = String(localized: "Couldn't translate this song.") }))
     }
 
     /// Landscape: big cover, title and artist on the left, lyrics on the right.
@@ -142,7 +145,7 @@ struct LyricsView: View {
             }.frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: 12))
                 .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
             VStack(alignment: .leading, spacing: 3) {
-                Text(m.state.track?.title ?? "Lyrics").font(.title3.bold()).lineLimit(2)
+                Text(m.state.track?.title ?? String(localized: "Lyrics")).font(.title3.bold()).lineLimit(2)
                 Text(m.state.track?.artist ?? "").font(.body).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
             }.frame(width: side, alignment: .leading)
             Spacer(minLength: 0)
@@ -164,7 +167,7 @@ struct LyricsView: View {
             if case .lines = result {
                 Menu {
                     Button { mode = .original; transNote = nil; alwaysTranslate = false } label: { Label("Original", systemImage: mode == .original ? "checkmark" : "textformat") }
-                    Button { mode = .romanised; transNote = nil; alwaysTranslate = false } label: { Label("Romanised (Latin letters)", systemImage: mode == .romanised ? "checkmark" : "character") }
+                    Button { romanise(); mode = .romanised; transNote = nil; alwaysTranslate = false } label: { Label("Romanised (Latin letters)", systemImage: mode == .romanised ? "checkmark" : "character") }
                     if translationAvailable {
                         Button { alwaysTranslate = true; startTranslation() } label: {
                             Label("Translate to your language", systemImage: mode == .translated ? "checkmark" : "globe")
@@ -190,9 +193,16 @@ struct LyricsView: View {
     private func shown(_ l: LyricLine) -> String {
         switch mode {
         case .original: return l.text
-        case .romanised: return l.text.applyingTransform(.toLatin, reverse: false) ?? l.text
+        case .romanised: return romanised[l.id] ?? l.text
         case .translated: return translations[l.id] ?? l.text
         }
+    }
+
+    /// Done once when picked, not at every refresh of the screen.
+    private func romanise() {
+        let lines = currentLines
+        let japanese = Romaniser.isJapanese(lines.map(\.text))
+        romanised = Dictionary(lines.map { ($0.id, Romaniser.romanise($0.text, japanese: japanese)) }, uniquingKeysWith: { a, _ in a })
     }
 
     private var header: some View {
@@ -201,7 +211,7 @@ struct LyricsView: View {
                 if let a = m.art { Image(uiImage: a).resizable().scaledToFill() } else { Color.white.opacity(0.15) }
             }.frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.state.track?.title ?? "Lyrics").font(.headline).lineLimit(1)
+                Text(m.state.track?.title ?? String(localized: "Lyrics")).font(.headline).lineLimit(1)
                 Text(m.state.track?.artist ?? "").font(.subheadline).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
             }
             Spacer()
@@ -213,11 +223,11 @@ struct LyricsView: View {
     @ViewBuilder var content: some View {
         if let result {
             switch result {
-            case .instrumental: note("Instrumental")
-            case .none: note("No lyrics found for this song.\nLyrics come from LRCLIB.")
+            case .instrumental: note(String(localized: "Instrumental"))
+            case .none: note(String(localized: "No lyrics found for this song.\nLyrics come from LRCLIB."))
             case .lines(let lines, let synced): lyrics(lines, synced: synced)
             }
-        } else if failed { note("Couldn't reach the lyrics service. Check your connection.") }
+        } else if failed { note(String(localized: "Couldn't reach the lyrics service. Check your connection.")) }
         else { ProgressView() }
     }
 
@@ -261,7 +271,7 @@ struct LyricsView: View {
     private var currentLines: [LyricLine] { if case .lines(let l, _) = result { return l }; return [] }
 
     func load() async {
-        result = nil; failed = false; mode = .original; translations = [:]; transNote = nil
+        result = nil; failed = false; mode = .original; translations = [:]; romanised = [:]; transNote = nil
         if demo { result = .lines(Self.demoLines, synced: true); return }
         guard let t = m.state.track else { result = LyricsLoader.Result.none; return }
         let r = await LyricsLoader.load(t)
@@ -286,7 +296,7 @@ struct LyricsView: View {
         let source = recognizer.dominantLanguage.map { Locale.Language(identifier: $0.rawValue) }
         if let source, source.languageCode == Locale.current.language.languageCode {
             mode = .original
-            transNote = "Already in your language."
+            transNote = String(localized: "Already in your language.")
             return
         }
         let now = m.state.progress
@@ -383,4 +393,5 @@ struct TranslateHost: ViewModifier {
         return .init(source: source, target: Locale.current.language)
     }
 }
+#endif
 #endif
