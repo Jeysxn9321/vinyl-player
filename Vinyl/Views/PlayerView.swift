@@ -236,9 +236,10 @@ struct PlayerView: View {
                 // Landscape: the sleeve and the record as large as fits; a tap brings the controls back for a few seconds, and
                 // the picture then moves up and shrinks, so that nothing is written over it.
                 let free = max(140, g.size.height - (showControls ? panelHeight : 0) - 16)
-                let k = min(1, free / side)
+                let k = min(1, free / (side * 1.1))      // the tonearm's pivot stands a tenth above the sleeve
                 composition(side)
                     .scaleEffect(k)
+                    .offset(y: side * k * 0.05)
                     .frame(width: g.size.width, height: showControls ? free + 16 : g.size.height)
                     .frame(width: g.size.width, height: g.size.height, alignment: .top)
                     .contentShape(Rectangle())
