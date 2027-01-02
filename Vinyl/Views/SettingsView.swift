@@ -51,7 +51,7 @@ struct SettingsView: View {
     @AppStorage(Pref.fxDust) private var dust = false
     @AppStorage(Pref.labelStyle) private var labelStyle = LabelStyle.artwork.rawValue
     @AppStorage(Pref.labelSize) private var labelSize = LabelSize.medium.rawValue
-    @AppStorage("art.auto") private var artAuto = true
+    @AppStorage("art.auto") private var artAuto = ArtworkCenter.autoByDefault
     @AppStorage("art.discogsProxy") private var discogsProxy = ""
     @State private var discogsToken = ""
     @State private var discogsStatus: String?

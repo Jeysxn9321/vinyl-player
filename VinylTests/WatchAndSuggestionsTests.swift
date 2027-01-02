@@ -98,4 +98,15 @@ final class WatchAndSuggestionsTests: XCTestCase {
         let old = try XCTUnwrap(AlbumSuggestions.decode(Data("{\"recent\":[],\"library\":[],\"top\":[]}".utf8)))
         XCTAssertNil(old.picks)
     }
+
+    func testShuffleAndRepeatAreKept() {
+        let d = UserDefaults.standard, old = (d.object(forKey: PlayModes.shuffleKey), d.object(forKey: PlayModes.repeatKey))
+        defer { d.set(old.0, forKey: PlayModes.shuffleKey); d.set(old.1, forKey: PlayModes.repeatKey) }
+        PlayModes.shuffle = true
+        PlayModes.repeatMode = .one
+        XCTAssertTrue(PlayModes.shuffle)
+        XCTAssertEqual(PlayModes.repeatMode, .one)
+        d.set("unknown", forKey: PlayModes.repeatKey)
+        XCTAssertEqual(PlayModes.repeatMode, .off)
+    }
 }

@@ -106,6 +106,7 @@ struct AMCharts {
     func authorize() async throws {
         let s = await MusicAuthorization.request()
         guard s == .authorized else { throw MusicError.denied }
+        applyModes()
         startPolling()
         Task { subscription = try? await MusicSubscription.current }
     }
@@ -115,14 +116,18 @@ struct AMCharts {
     func pause() async { if useMP { mp.pause() } else { player.pause() }; publish() }
     func next() async { if useMP { mp.skipToNextItem() } else { try? await player.skipToNextEntry() }; publish() }
     func previous() async { if useMP { mp.skipToPreviousItem() } else { try? await player.skipToPreviousEntry() }; publish() }
-    func setShuffle(_ on: Bool) async {
-        if useMP { mp.shuffleMode = on ? .songs : .off } else { player.state.shuffleMode = on ? .songs : .off }
-        publish()
-    }
-    func setRepeat(_ mode: RepeatMode) async {
-        if useMP { mp.repeatMode = mode == .all ? .all : (mode == .one ? .one : .none); publish(); return }
-        player.state.repeatMode = mode == .all ? .all : (mode == .one ? .one : MusicKit.MusicPlayer.RepeatMode.none)
-        publish()
+    func setShuffle(_ on: Bool) async { PlayModes.shuffle = on; applyModes(); publish() }
+    func setRepeat(_ mode: RepeatMode) async { PlayModes.repeatMode = mode; applyModes(); publish() }
+    /// Shuffle and repeat as last chosen in Lunara. A new queue, or a new launch, starts without them: put back each time.
+    private func applyModes() {
+        let on = PlayModes.shuffle, mode = PlayModes.repeatMode
+        if useMP {
+            mp.shuffleMode = on ? .songs : .off
+            mp.repeatMode = mode == .all ? .all : (mode == .one ? .one : .none)
+        } else {
+            player.state.shuffleMode = on ? .songs : .off
+            player.state.repeatMode = mode == .all ? .all : (mode == .one ? .one : MusicKit.MusicPlayer.RepeatMode.none)
+        }
     }
     func seek(to t: TimeInterval) async { if useMP { mp.currentPlaybackTime = t } else { player.playbackTime = t }; publish() }
 
@@ -193,10 +198,12 @@ struct AMCharts {
                 player.stop(); useMP = true
                 await Self.askMediaAccess()
                 mp.setQueue(with: [songID])
+                applyModes()
                 mp.play()
                 publish()
                 return nil
             } else { return String(localized: "That song is no longer available. Go back and reopen it.") }
+            applyModes()
             try await player.play()
             publish()
             return nil
@@ -213,6 +220,7 @@ struct AMCharts {
             if item.isAlbum, let a = albumCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [a]) }
             else if let p = playlistCache[item.id] { player.queue = ApplicationMusicPlayer.Queue(for: [p]) }
             else { return String(localized: "That item is no longer available. Reopen the library.") }
+            applyModes()
             try await player.play()
             publish()
             return nil
@@ -626,6 +634,7 @@ struct AMCharts {
                 useMP = false; mp.stop()
                 let first = list.first(where: { $0.id.rawValue == start?.id })
                 player.queue = ApplicationMusicPlayer.Queue(for: list, startingAt: first)
+                applyModes()
                 try await player.play()
                 publish()
                 return nil
@@ -636,6 +645,7 @@ struct AMCharts {
         let d = MPMusicPlayerStoreQueueDescriptor(storeIDs: songs.map(\.id))
         if let start { d.startItemID = start.id }
         mp.setQueue(with: d)
+        applyModes()
         mp.play()
         publish()
         return nil

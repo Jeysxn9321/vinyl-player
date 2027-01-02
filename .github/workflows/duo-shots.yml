@@ -3,6 +3,7 @@ on: [push, workflow_dispatch]
 jobs:
   shots:
     runs-on: xcode-27
+    timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -12,13 +13,14 @@ jobs:
           set -o pipefail
           xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
           mkdir -p shots
+          lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           for NAME in "iPhone Duo" "iPhone 18 Pro Max"; do
             UDID=$(xcrun simctl list devices available | grep "$NAME (" | head -1 | grep -oE '[0-9A-F-]{36}'); T=$(echo $NAME | tr -d ' ')
-            xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b; xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Vinyl.app
-            shot() { xcrun simctl launch "$UDID" app.atrium.lunara -demo "${@:2}"; sleep 7
-              for d in 1 3; do xcrun simctl io "$UDID" screenshot --display=$d "shots/$T-$1-$d.png" || true; done; [ -z "$(ls shots/$T-$1-* 2>/dev/null)" ] && xcrun simctl io "$UDID" screenshot "shots/$T-$1.png"; xcrun simctl terminate "$UDID" app.atrium.lunara; }
+            xcrun simctl boot "$UDID"; lim 300 xcrun simctl bootstatus "$UDID" -b || true; xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Vinyl.app
+            shot() { lim 40 xcrun simctl launch "$UDID" app.atrium.lunara -demo "${@:2}"; sleep 7
+              for d in 1 3; do lim 20 xcrun simctl io "$UDID" screenshot --display=$d "shots/$T-$1-$d.png" || true; done; [ -z "$(ls shots/$T-$1-* 2>/dev/null)" ] && lim 20 xcrun simctl io "$UDID" screenshot "shots/$T-$1.png"; lim 20 xcrun simctl terminate "$UDID" app.atrium.lunara; }
             shot portrait; shot landscape -landscape; shot folded -frame 377x640; shot wide -frame 950x660; shot hidden -landscape -hidden
-            xcrun simctl shutdown "$UDID"
+            lim 60 xcrun simctl shutdown "$UDID"
           done; ls shots
       - uses: actions/upload-artifact@v4
         if: always()

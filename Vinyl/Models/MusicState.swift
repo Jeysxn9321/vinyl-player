@@ -16,6 +16,19 @@ enum RepeatMode: String { case off, all, one
     var next: RepeatMode { self == .off ? .all : (self == .all ? .one : .off) }
 }
 
+/// Shuffle and repeat, kept between launches.
+enum PlayModes {
+    static let shuffleKey = "mode.shuffle", repeatKey = "mode.repeat"
+    static var shuffle: Bool {
+        get { UserDefaults.standard.bool(forKey: shuffleKey) }
+        set { UserDefaults.standard.set(newValue, forKey: shuffleKey) }
+    }
+    static var repeatMode: RepeatMode {
+        get { RepeatMode(rawValue: UserDefaults.standard.string(forKey: repeatKey) ?? "") ?? .off }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: repeatKey) }
+    }
+}
+
 struct MusicState: Equatable {
     var shuffle = false
     var repeatMode = RepeatMode.off

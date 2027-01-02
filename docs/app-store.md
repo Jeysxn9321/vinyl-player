@@ -10,7 +10,7 @@
 
 ## Only you can do
 1. Merge to `main`, then in GitHub: Settings, Pages, "Deploy from a branch", `main`, folder `/docs`. Check that https://jeysxn9321.github.io/vinyl-player/privacy.html opens.
-2. Decide the version number (`MARKETING_VERSION` in `project.yml`, now 0.1; the watch and widgets must match).
+2. Version number: 1.0 (`MARKETING_VERSION` in `project.yml`; the watch and widgets match).
 3. Actions, "Build unsigned IPA", Run workflow on `main` with **appstore** ticked. It uploads to TestFlight. Check on the phone that there is no lyrics button, only "Open in Apple Music", then choose that build for the App Store version.
    Normal builds (pushes and the monthly one) contain lyrics: never submit one of them. Run a normal build afterwards if testers should get lyrics back.
 4. App Store Connect, App Privacy:
@@ -27,7 +27,7 @@
    > Lunara needs an active Apple Music subscription to play catalogue music. No account or password is needed in the app: tap "Connect Apple Music" and allow access. The Discogs token in Settings is optional and is not needed to test.
 
 ## Risks to know before submitting
-- Vinyl artwork comes from MusicBrainz / Cover Art Archive (and optionally Discogs). The images belong to their rights holders; review may object (guideline 5.2). Fallback: turn that lookup off by default.
+- Vinyl artwork comes from MusicBrainz / Cover Art Archive (and optionally Discogs). The images belong to their rights holders; review may object (guideline 5.2). It is off by default in the App Store build; the person turns it on in Settings.
 - Apple reviews MusicKit apps under guideline 4.5.2 (playback started by the person, no charging for access to Apple Music).
 - The name "Lunara" has not been checked for availability or trademarks.
 

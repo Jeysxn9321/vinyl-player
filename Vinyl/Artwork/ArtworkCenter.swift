@@ -24,7 +24,13 @@ final class ArtworkCenter: ObservableObject {
         if let m = DiscogsProvider.configured { p.append(DiscogsProvider(mode: m)) }
         return p
     }
-    var auto: Bool { UserDefaults.standard.object(forKey: "art.auto") as? Bool ?? true }
+    var auto: Bool { UserDefaults.standard.object(forKey: "art.auto") as? Bool ?? Self.autoByDefault }
+    /// The pictures belong to their rights holders: in the App Store version they are looked up only once the person turns it on.
+#if APPSTORE
+    nonisolated static let autoByDefault = false
+#else
+    nonisolated static let autoByDefault = true
+#endif
 
     /// Settings changed the Discogs connection: forget cached lookups and re-query the playing album.
     func reloadProviders() {
