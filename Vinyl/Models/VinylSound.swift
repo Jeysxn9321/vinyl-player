@@ -50,7 +50,9 @@ enum SoundSynth {
         var out = hiss(n, rate: rate, level: 0.35, rng: &rng)
         for i in 0..<n {
             let t = Double(i) / rate
-            out[i] = out[i] * Float(exp(-t / 0.008)) + Float(0.2 * min(1, t / 0.002) * exp(-t / 0.025) * sin(2 * Double.pi * 170 * t))
+            let envelope: Double = 0.2 * min(1, t / 0.002) * exp(-t / 0.025)
+            let thud = Float(envelope * sin(2 * Double.pi * 170 * t))
+            out[i] = out[i] * Float(exp(-t / 0.008)) + thud
         }
         return clamped(faded(out, samples: Int(0.02 * rate)))
     }
@@ -104,8 +106,10 @@ enum SoundSynth {
 /// Everything is best-effort: a failure leaves silence, never a message.
 @MainActor final class VinylSound {
     static let shared = VinylSound()
-    static let needleKey = "sound.needle", crackleKey = "sound.crackle", volumeKey = "sound.crackleVolume"
-    static let defaultVolume = 0.35
+    nonisolated static let needleKey = "sound.needle"
+    nonisolated static let crackleKey = "sound.crackle"
+    nonisolated static let volumeKey = "sound.crackleVolume"
+    nonisolated static let defaultVolume = 0.35
 
     private var playing = false
     private var drop: AVAudioPlayer?
@@ -169,13 +173,13 @@ enum SoundSynth {
             try session.setCategory(.playback, options: [.mixWithOthers])   // never interrupts or lowers the music
             try session.setActive(true)
         } catch { return }
-        var wait: UInt64 = 0
-        if dropWanted {
+        let dropping = dropWanted
+        if dropping {
             dropWanted = false
             drop?.currentTime = 0
             drop?.play()
-            wait = 500_000_000
         }
+        let wait: UInt64 = dropping ? 500_000_000 : 0
         guard crackleOn else { return }
         if let c = crackle, c.isPlaying, crackleTask == nil { c.volume = volume; return }
         crackleTask?.cancel()

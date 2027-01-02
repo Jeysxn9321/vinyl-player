@@ -2,7 +2,7 @@ import UIKit
 
 /// Every vibration of the app goes through here, so that one setting turns them all off.
 @MainActor enum Haptics {
-    static let key = "haptics"
+    nonisolated static let key = "haptics"
     enum Weight { case light, medium }
     static var on: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 

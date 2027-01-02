@@ -16,7 +16,8 @@ final class PlayerExtrasTests: XCTestCase {
     func testCrackleLoopsWithoutASeam() throws {
         let x = SoundSynth.crackle(seconds: 12, rate: SoundSynth.rate)
         check(x, seconds: 12)
-        XCTAssertLessThan(abs(try XCTUnwrap(x.first) - (try XCTUnwrap(x.last))), 0.1)
+        let first = try XCTUnwrap(x.first), last = try XCTUnwrap(x.last)
+        XCTAssertLessThan(abs(first - last), 0.1)
         XCTAssertEqual(x, SoundSynth.crackle(seconds: 12, rate: SoundSynth.rate))   // seeded: the same every time
     }
 
@@ -33,7 +34,7 @@ final class PlayerExtrasTests: XCTestCase {
         XCTAssertTrue(KeepAwake.decide(setting: false, playing: false, sleepArmed: true))
     }
 
-    private func step(_ current: Int, forward: Bool = true, ended: Bool = false, _ mode: RepeatMode,
+    private func step(_ current: Int, _ mode: RepeatMode, forward: Bool = true, ended: Bool = false,
                       order: [Int] = [0, 1, 2]) -> [Int] {
         let r = DemoQueue.step(order: order, current: current, forward: forward, ended: ended, repeatMode: mode)
         return [r.index, r.playing ? 1 : 0]
@@ -43,9 +44,9 @@ final class PlayerExtrasTests: XCTestCase {
         XCTAssertEqual(step(0, .off), [1, 1])
         XCTAssertEqual(step(2, .off), [0, 0])                  // the end: back to the start, stopped
         XCTAssertEqual(step(2, .all), [0, 1])
-        XCTAssertEqual(step(0, forward: false, .all), [2, 1])
-        XCTAssertEqual(step(0, forward: false, .off), [0, 1])
-        XCTAssertEqual(step(1, ended: true, .one), [1, 1])
+        XCTAssertEqual(step(0, .all, forward: false), [2, 1])
+        XCTAssertEqual(step(0, .off, forward: false), [0, 1])
+        XCTAssertEqual(step(1, .one, ended: true), [1, 1])
         XCTAssertEqual(step(1, .one), [2, 1])                  // a skip leaves the repeated song
         XCTAssertEqual(step(2, .off, order: [2, 0, 1]), [0, 1])
     }
