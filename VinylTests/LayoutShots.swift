@@ -10,9 +10,12 @@ import SwiftUI
                 m.loadDemo()
                 let host = UIHostingController(rootView: PlayerView(m: m).environment(\.colorScheme, .dark))
                 host.safeAreaRegions = []
-                let window = UIWindow(frame: CGRect(x: 0, y: 0, width: w, height: h))
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: w, height: h)
                 window.rootViewController = host
-                window.isHidden = false
+                window.windowLevel = .alert + 1
+                window.makeKeyAndVisible()
                 RunLoop.main.run(until: Date().addingTimeInterval(1.5))
                 let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
                 try image.pngData()?.write(to: URL(fileURLWithPath: "/tmp/lunara-shots/\(Int(w))x\(Int(h)).png"))
