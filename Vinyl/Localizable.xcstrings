@@ -870,6 +870,17 @@
         }
       }
     },
+    "First in the widget's list": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tête de la liste du widget"
+          }
+        }
+      }
+    },
     "For you": {
       "extractionState": "manual",
       "localizations": {
@@ -1636,6 +1647,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Politique de confidentialité"
+          }
+        }
+      }
+    },
+    "Put first in the widget's list": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre en tête de la liste du widget"
           }
         }
       }

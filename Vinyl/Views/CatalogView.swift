@@ -131,6 +131,7 @@ struct AlbumTracksView: View {
     @State private var loading = true
     @State private var message: String?
     @State private var sides = false
+    @State private var inWidget = false
 
     func row(_ s: SongItem) -> some View {
         Button { Task { await play(s) } } label: { SongRow(s: s) }.buttonStyle(.plain).queueActions(m, s)
@@ -146,6 +147,14 @@ struct AlbumTracksView: View {
                 }
             }
             Button { Task { await play(nil) } } label: { Label("Play album", systemImage: "play.circle.fill") }
+            if SharedStore.available, LunaraLink.album(album.id) != nil {
+                Button {
+                    inWidget.toggle()
+                    AlbumSuggestions.setPicked(SuggestedAlbum(id: album.id, title: album.title, artist: album.artist, art: WatchItem.web(album.imageURL) ?? ""), inWidget)
+                } label: {
+                    Label(inWidget ? "First in the widget's list" : "Put first in the widget's list", systemImage: inWidget ? "checkmark" : "square.grid.2x2")
+                }
+            }
             if let message { Text(message).foregroundStyle(.orange) }
             if loading { ProgressView() }
             else if songs.isEmpty, message == nil { Text("No songs found.").foregroundStyle(.secondary) }
@@ -162,7 +171,10 @@ struct AlbumTracksView: View {
             }
         }
         .navigationTitle(album.title).navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task {
+            inWidget = AlbumSuggestions.isPicked(album.id)
+            await load()
+        }
     }
 
     func load() async {

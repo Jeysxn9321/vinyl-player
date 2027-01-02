@@ -61,4 +61,41 @@ final class WatchAndSuggestionsTests: XCTestCase {
         XCTAssertEqual(page.albums, [SuggestedAlbum(id: "123", title: "N", artist: "A", art: "https://x/400x400bb.jpg")])
         XCTAssertTrue(page.more)
     }
+
+    func testCatalogueAnswers() throws {
+        let json = """
+        {"results":{"albums":{"data":[
+            {"id":"11","type":"albums","attributes":{"name":"Première","artistName":"Zoé","artwork":{"url":"https://x/{w}x{h}bb.jpg"}}},
+            {"id":"11","type":"albums","attributes":{"name":"Première","artistName":"Zoé"}},
+            {"id":"12","type":"albums"}]},
+          "artists":{"data":[{"id":"7","attributes":{"name":"Zoe Two"}},{"id":"8","attributes":{"name":"ZOÉ"}}]}}}
+        """
+        let d = Data(json.utf8)
+        let found = CatalogSearch.unique(CatalogSearch.found(in: d))
+        XCTAssertEqual(found, [SuggestedAlbum(id: "11", title: "Première", artist: "Zoé", art: "https://x/400x400bb.jpg")])
+        XCTAssertEqual(CatalogSearch.artist(in: d, named: " zoe "), "8")
+        XCTAssertEqual(CatalogSearch.matching("zoe prem", in: found).count, 1)
+        XCTAssertTrue(CatalogSearch.matching("zoe other", in: found).isEmpty)
+        XCTAssertTrue(CatalogSearch.found(in: Data("no".utf8)).isEmpty)
+    }
+
+    func testCatalogueKeyEnds() {
+        func key(_ end: Int) -> String {
+            let body = Data("{\"exp\":\(end)}".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+            return "a." + body + ".c"
+        }
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertFalse(CatalogAccess.expired(key(1_000_500), now: now))
+        XCTAssertTrue(CatalogAccess.expired(key(1_000_500), margin: 1000, now: now))
+        XCTAssertTrue(CatalogAccess.expired("not a key", now: now))
+    }
+
+    func testPicksComeFirstAndOldFilesStillOpen() throws {
+        let a = SuggestedAlbum(id: "5", title: "T", artist: "A", art: "")
+        let clean = AlbumSuggestions(recent: [a], picks: [a]).cleaned()
+        XCTAssertEqual(clean.picks, [a])
+        XCTAssertTrue(clean.recent.isEmpty)
+        let old = try XCTUnwrap(AlbumSuggestions.decode(Data("{\"recent\":[],\"library\":[],\"top\":[]}".utf8)))
+        XCTAssertNil(old.picks)
+    }
 }

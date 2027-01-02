@@ -68,7 +68,7 @@ struct AlbumEntity: AppEntity {
     }
 }
 
-/// iTunes Search rather than MusicKit: the widget extension has no MusicKit token.
+/// Plain web requests rather than MusicKit, which gives a widget extension no key.
 struct AlbumQuery: EntityStringQuery {
     typealias Result = IntentItemCollection<AlbumEntity>
 
@@ -83,30 +83,41 @@ struct AlbumQuery: EntityStringQuery {
 
     func entities(for identifiers: [String]) async throws -> [AlbumEntity] {
         var found: [String: AlbumEntity] = [:]
+        func take(_ l: [AlbumEntity]) { for a in l where found[a.id] == nil { found[a.id] = a } }
+        func missing() -> [String] { identifiers.filter { found[$0] == nil } }
+        if let access = CatalogAccess.load() { take(await CatalogSearch.albums(ids: identifiers, access).map { AlbumEntity(suggestion: $0) }) }
+        // Offline, or no longer in the store: what was picked stays on the shelf.
+        take(PickedAlbums.load().map { AlbumEntity(suggestion: $0) })
+        if !missing().isEmpty, let s = AlbumSuggestions.load() { take(s.all.map { AlbumEntity(suggestion: $0) }) }
         for country in AlbumSuggestions.storeCountries {
-            let missing = identifiers.filter { found[$0] == nil }
-            if missing.isEmpty { break }
-            let got = await fetch("lookup", [.init(name: "id", value: missing.joined(separator: ",")),
-                                             .init(name: "country", value: country)])
-            for a in got { found[a.id] = a }
+            let left = missing()
+            if left.isEmpty { break }
+            take(await fetch("lookup", [.init(name: "id", value: left.joined(separator: ",")), .init(name: "country", value: country)]))
         }
-        // Offline, or an album no store lookup returns: use what the app wrote.
-        if identifiers.contains(where: { found[$0] == nil }), let s = AlbumSuggestions.load() {
-            for a in s.recent + s.library + s.top where found[a.id] == nil { found[a.id] = AlbumEntity(suggestion: a) }
-        }
-        return identifiers.compactMap { found[$0] }
+        let out = identifiers.compactMap { found[$0] }
+        PickedAlbums.remember(out.map { SuggestedAlbum(id: $0.id, title: $0.title, artist: $0.artist, art: $0.art) })
+        return out
     }
 
+    /// Apple Music's whole catalogue. Without the app's key (Lunara not opened for a long time), the iTunes store, which has
+    /// fewer albums and refuses after about twenty searches a minute.
     func entities(matching string: String) async throws -> IntentItemCollection<AlbumEntity> {
+        // asked at every letter: only the word one stops at is searched
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let words = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mine = CatalogSearch.matching(words, in: AlbumSuggestions.load()?.mine ?? [])
+        guard words.count >= 2 else { return IntentItemCollection(items: mine.map { AlbumEntity(suggestion: $0) }) }
+        if let access = CatalogAccess.load(), let got = await CatalogSearch.albums(words, access) {
+            return IntentItemCollection(items: CatalogSearch.unique(mine + got).map { AlbumEntity(suggestion: $0) })
+        }
         var got: [AlbumEntity] = []
         for country in AlbumSuggestions.storeCountries where got.isEmpty {
-            got = await fetch("search", [.init(name: "term", value: string), .init(name: "media", value: "music"),
+            got = await fetch("search", [.init(name: "term", value: words), .init(name: "media", value: "music"),
                                          .init(name: "entity", value: "album"), .init(name: "limit", value: "200"),
                                          .init(name: "country", value: country)])
         }
         var seen = Set<String>()
-        let unique = got.filter { seen.insert($0.id).inserted }
-        return IntentItemCollection(items: unique)
+        return IntentItemCollection(items: (mine.map { AlbumEntity(suggestion: $0) } + got).filter { seen.insert($0.id).inserted })
     }
 
     func suggestedEntities() async throws -> IntentItemCollection<AlbumEntity> {
@@ -117,6 +128,8 @@ struct AlbumQuery: EntityStringQuery {
         let recent: [AlbumEntity] = clean.recent.map { AlbumEntity(suggestion: $0) }
         let library: [AlbumEntity] = clean.library.map { AlbumEntity(suggestion: $0) }
         let top: [AlbumEntity] = clean.top.map { AlbumEntity(suggestion: $0) }
+        let picks: [AlbumEntity] = (clean.picks ?? []).map { AlbumEntity(suggestion: $0) }
+        if !picks.isEmpty { sections.append(IntentItemSection("Chosen in Lunara", items: picks)) }
         if !recent.isEmpty { sections.append(IntentItemSection("Recently played", items: recent)) }
         if !library.isEmpty { sections.append(IntentItemSection("Your library", items: library)) }
         if !top.isEmpty { sections.append(IntentItemSection("Top albums", items: top)) }

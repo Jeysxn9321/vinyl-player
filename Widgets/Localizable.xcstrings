@@ -89,6 +89,17 @@
         }
       }
     },
+    "Chosen in Lunara": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis dans Lunara"
+          }
+        }
+      }
+    },
     "Collection": {
       "extractionState": "manual",
       "localizations": {

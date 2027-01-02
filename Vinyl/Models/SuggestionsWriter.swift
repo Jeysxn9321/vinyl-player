@@ -8,6 +8,7 @@ import MusicKit
 
     static func refresh(_ am: AppleMusicProvider) async {
         guard SharedStore.available, !running, !CommandLine.arguments.contains("-demo") else { return }
+        await shareCatalog(am)
         let old = AlbumSuggestions.load()
         if old != nil, let last = UserDefaults.standard.object(forKey: stampKey) as? Date,
            Date().timeIntervalSince(last) < 3600 { return }
@@ -24,6 +25,7 @@ import MusicKit
         guard PlayerModel.shared.provider === am else { return }
         // A request that failed keeps what was there before.
         var next = old ?? AlbumSuggestions()
+        next.picks = AlbumSuggestions.load()?.picks      // one may have been chosen meanwhile
         if !recent.isEmpty { next.recent = recent }
         if !library.isEmpty { next.library = library }
         if !top.isEmpty { next.top = top }
@@ -33,8 +35,22 @@ import MusicKit
         UserDefaults.standard.set(Date(), forKey: stampKey)
     }
 
+    /// The key for the widget's own searches, renewed a week before it ends.
+    private static func shareCatalog(_ am: AppleMusicProvider) async {
+        if let d = SharedStore.read(CatalogAccess.file), let a = try? JSONDecoder().decode(CatalogAccess.self, from: d),
+           !CatalogAccess.expired(a.token, margin: 7 * 86400) { return }
+        guard let country = try? await MusicDataRequest.currentCountryCode else { return }
+        var token = try? await MusicDataRequest.tokenProvider.developerToken(options: [])
+        if let t = token, CatalogAccess.expired(t, margin: 86400) {
+            token = (try? await MusicDataRequest.tokenProvider.developerToken(options: .ignoreCache)) ?? t
+        }
+        guard let token, !CatalogAccess.expired(token), PlayerModel.shared.provider === am else { return }
+        CatalogAccess.save(CatalogAccess(token: token, country: country.lowercased()))
+    }
+
     static func forget() {
         AlbumSuggestions.save(nil)
+        CatalogAccess.save(nil)
         UserDefaults.standard.removeObject(forKey: stampKey)
     }
 

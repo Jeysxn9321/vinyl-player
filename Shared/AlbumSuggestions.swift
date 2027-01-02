@@ -13,11 +13,17 @@ struct AlbumSuggestions: Codable, Equatable {
     var recent: [SuggestedAlbum] = []
     var library: [SuggestedAlbum] = []
     var top: [SuggestedAlbum] = []
+    /// Chosen on an album's page in the app. Optional: files written before this had none.
+    var picks: [SuggestedAlbum]? = nil
+
+    /// What belongs to the person: looked through first by a search.
+    var mine: [SuggestedAlbum] { (picks ?? []) + recent + library }
+    var all: [SuggestedAlbum] { mine + top }
 
     static let file = "suggestions.json"
     static let cap = 200
 
-    var isEmpty: Bool { recent.isEmpty && library.isEmpty && top.isEmpty }
+    var isEmpty: Bool { (picks ?? []).isEmpty && recent.isEmpty && library.isEmpty && top.isEmpty }
 
     /// Catalogue IDs only, each album in one section only, at most `cap` per section.
     func cleaned() -> AlbumSuggestions {
@@ -30,16 +36,26 @@ struct AlbumSuggestions: Codable, Equatable {
             }
             return out
         }
+        let p = clean(picks ?? [])
         let r = clean(recent)
         let l = clean(library)
         let t = clean(top)
-        return AlbumSuggestions(recent: r, library: l, top: t)
+        return AlbumSuggestions(recent: r, library: l, top: t, picks: p.isEmpty ? nil : p)
     }
 
     static func decode(_ d: Data) -> AlbumSuggestions? { try? JSONDecoder().decode(AlbumSuggestions.self, from: d) }
     func encoded() -> Data? { try? JSONEncoder().encode(self) }
     static func load() -> AlbumSuggestions? { SharedStore.read(file).flatMap { decode($0) } }
     static func save(_ s: AlbumSuggestions?) { SharedStore.write(s.flatMap { $0.encoded() }, file) }
+
+    static func isPicked(_ id: String) -> Bool { load()?.picks?.contains { $0.id == id } ?? false }
+    /// Puts an album first in the widget's picker, or takes it out again.
+    static func setPicked(_ a: SuggestedAlbum, _ on: Bool) {
+        var s = load() ?? AlbumSuggestions()
+        let others = (s.picks ?? []).filter { $0.id != a.id }
+        s.picks = on ? [a] + others : others
+        save(s)
+    }
 
     /// The device's store first, then the US one.
     static var storeCountries: [String] {
