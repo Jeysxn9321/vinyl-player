@@ -36,6 +36,7 @@ import Combine
 
     /// Sends the track and what its disc label shows to the widget.
     private func share() {
+        guard state.provider != .demo else { return }   // the demo never reaches the widget
         WidgetSync.save(state, tint: tint, cover: trackCover)
     }
 
@@ -101,8 +102,9 @@ import Combine
             if playChanged { share() }
             return
         }
-        if let t = s.track, !CommandLine.arguments.contains("-demo") { artwork.albumChanged(artist: t.artist, album: t.album) }
-        else if s.track == nil { artwork.albumChanged(artist: "", album: "") }
+        // The demo's songs are invented: an empty album clears the label without looking anything up online.
+        if s.track == nil || s.provider == .demo { artwork.albumChanged(artist: "", album: "") }
+        else if let t = s.track, !CommandLine.arguments.contains("-demo") { artwork.albumChanged(artist: t.artist, album: t.album) }
         artTask?.cancel()
         share()
         guard let u = s.track?.artworkURL else {
@@ -112,8 +114,10 @@ import Combine
         }
         let id = s.track?.id
         artTask = Task {
-            guard let (d, _) = try? await URLSession.shared.data(from: u), let i = UIImage(data: d),
-                  !Task.isCancelled, state.track?.id == id else { return }
+            let data: Data?
+            if u.isFileURL { data = try? Data(contentsOf: u) }   // the demo's drawn covers
+            else { data = try? await URLSession.shared.data(from: u).0 }
+            guard let d = data, let i = UIImage(data: d), !Task.isCancelled, state.track?.id == id else { return }
             artID = id
             withAnimation(.easeInOut(duration: 0.6)) { art = i; tint = (UserDefaults.standard.object(forKey: Pref.tint) as? Bool ?? true) ? Self.discTint(i) : Color(white: 0.06) }
             share()
@@ -161,10 +165,17 @@ import Combine
         wire(p)
         do {
             try await p.authorize()
+            if let old = provider, old.kind == .demo, p.kind != .demo {   // from the demo to the real thing
+                old.onState = nil; old.disconnect()
+                clearScreen()
+            }
             provider = p; error = nil
-            UserDefaults.standard.set(p.kind.rawValue, forKey: Pref.lastProvider)
+            if p.kind == .appleMusic { UserDefaults.standard.set(p.kind.rawValue, forKey: Pref.lastProvider) }
             if let am = p as? AppleMusicProvider { Task { await SuggestionsWriter.refresh(am) } }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            if isDemo { flash(error.localizedDescription) }   // the demo goes on, with a notice
+            else { self.error = error.localizedDescription }
+        }
     }
 
     /// Called when the tint setting flips so it applies to the current record immediately.
@@ -174,12 +185,20 @@ import Combine
     }
 
     var appleMusic: AppleMusicProvider? { provider as? AppleMusicProvider }
+    /// "Try it without Apple Music" is on screen (not the `-demo` screenshot mode, which has no provider).
+    var isDemo: Bool { provider?.kind == .demo }
+
+    private func clearScreen() {
+        artTask?.cancel(); artID = nil; art = nil; tint = Color(white: 0.06); state = MusicState()
+        updateAwake()
+    }
 
     func disconnect() {
         guard let p = provider else { return }
         p.onState = nil; p.disconnect()
-        provider = nil; artTask?.cancel(); art = nil; tint = Color(white: 0.06); state = MusicState()
-        updateAwake()
+        provider = nil
+        clearScreen()
+        guard p.kind != .demo else { return }   // leaving the demo forgets nothing: it stored nothing
         UserDefaults.standard.removeObject(forKey: Pref.lastProvider)
         SuggestionsWriter.forget()
     }
@@ -264,17 +283,19 @@ struct PlayerView: View {
             }
         }
         .overlay(alignment: .top) { pill }
+        .overlay(alignment: .top) { demoBadge }
         .overlay(alignment: .top) {
             if let n = m.notice {
                 Text(n).font(.footnote.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
                     .padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
-                    .padding(.top, 8).padding(.horizontal, 20).transition(.opacity).allowsHitTesting(false)
+                    .padding(.top, m.isDemo ? 44 : 8).padding(.horizontal, 20).transition(.opacity).allowsHitTesting(false)
             }
         }
         .contentShape(Rectangle())
         .onTapGesture { reveal() }
         .onAppear { if !CommandLine.arguments.contains("-demo") { reveal() } }
         .onChange(of: m.pendingAlbum, initial: true) { _, _ in openPending() }
+        .onChange(of: m.isDemo) { _, demo in if !demo { openPending() } }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await m.checkSleep() } } }
         .onReceive(NotificationCenter.default.publisher(for: .discogsChanged)) { _ in m.artwork.reloadProviders() }
         .onChange(of: autoHide) { _, on in if on { reveal() } else { hideTask?.cancel(); showControls = true } }
@@ -392,11 +413,12 @@ struct PlayerView: View {
         Circle().fill(Color.white.opacity(0.001))
             .frame(width: d * labelFrac, height: d * labelFrac)
             .onTapGesture {
+                if m.isDemo { return }
                 if m.state.track == nil { discTapped() }
                 else if m.artwork.variants.count > 1 { Haptics.select(); m.artwork.cycle(1) }
                 else { showArtwork = true }
             }
-            .onLongPressGesture(minimumDuration: 0.45) { Haptics.tap(.medium); showArtwork = true }
+            .onLongPressGesture(minimumDuration: 0.45) { if !m.isDemo { Haptics.tap(.medium); showArtwork = true } }
             .gesture(DragGesture(minimumDistance: 24).onEnded { g in
                 guard abs(g.translation.width) > abs(g.translation.height), abs(g.translation.width) > 30 else { return }
                 // Nothing to cycle: behave like the record, so previous/next track still works across the label.
@@ -478,8 +500,24 @@ struct PlayerView: View {
                     }
         }
     }
+    /// Says why nothing is heard, and is the way out of the demo.
+    @ViewBuilder private var demoBadge: some View {
+        if m.isDemo {
+            Menu {
+                Button { Task { await m.connect(AppleMusicProvider()) } } label: { Label("Connect Apple Music", systemImage: "music.note") }
+                Button { m.disconnect() } label: { Label("Leave the demo", systemImage: "xmark.circle") }
+            } label: {
+                Text("Demo: no sound")
+                    .font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.vertical, 6).contentShape(Rectangle())
+            }
+        }
+    }
+
     @ViewBuilder var pill: some View {
-        if m.state.track == nil, !openingAlbum, catalog == nil, m.provider != nil || m.state.provider != nil {
+        if m.state.track == nil, !m.isDemo, !openingAlbum, catalog == nil, m.provider != nil || m.state.provider != nil {
             Text(pillText)
                 .font(.footnote.weight(.medium)).foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 7)
@@ -505,7 +543,7 @@ struct PlayerView: View {
 
     /// A widget tap: close whatever is on screen, then show the album page.
     func openPending() {
-        guard let id = m.pendingAlbum, m.provider != nil else { return }
+        guard let id = m.pendingAlbum, m.provider != nil, !m.isDemo else { return }
         m.pendingAlbum = nil
         openingAlbum = true
         let covered = showSettings || showQueue || showAM || showLyrics || showArtwork || showAddToPlaylist || catalog != nil
@@ -528,12 +566,12 @@ struct PlayerView: View {
 #endif
 
     func openArtist() {
-        guard let t = m.state.track, !t.artist.isEmpty else { return }
+        guard !m.isDemo, let t = m.state.track, !t.artist.isEmpty else { return }
         reveal()
         catalog = CatalogTarget(kind: .artist, artist: t.artist)
     }
     func openAlbum() {
-        guard let t = m.state.track, !t.album.isEmpty else { return }
+        guard !m.isDemo, let t = m.state.track, !t.album.isEmpty else { return }
         reveal()
         catalog = CatalogTarget(kind: .album, artist: t.artist, album: t.album, songID: t.id)
     }
@@ -552,12 +590,12 @@ struct PlayerView: View {
                 }
                 Button { showAddToPlaylist = true } label: { Label("Add to playlist…", systemImage: "text.badge.plus") }
             } label: { utilIcon(m.state.track.map { m.saved.contains($0.id) } == true ? "heart.fill" : "heart") }
-                .accessibilityLabel("Save or add to playlist").disabled(m.state.track == nil)
+                .accessibilityLabel("Save or add to playlist").disabled(m.state.track == nil || m.isDemo)
 #if APPSTORE
             Button { openInAppleMusic() } label: { utilIcon("arrow.up.forward.app") }
-                .accessibilityLabel("Open in Apple Music").disabled(m.state.track == nil)
+                .accessibilityLabel("Open in Apple Music").disabled(m.state.track == nil || m.isDemo)
 #else
-            Button { showLyrics = true } label: { utilIcon("quote.bubble") }.accessibilityLabel("Lyrics")
+            Button { showLyrics = true } label: { utilIcon("quote.bubble") }.accessibilityLabel("Lyrics").disabled(m.isDemo)
 #endif
             Menu {
                 if let d = m.sleepDeadline {
@@ -568,7 +606,7 @@ struct PlayerView: View {
                 Text("Keeps the screen on until it ends")
             } label: { utilIcon(m.sleepDeadline == nil ? "moon.zzz" : "moon.zzz.fill") }.accessibilityLabel("Sleep timer")
             AirPlayButton().frame(width: 40, height: 44).frame(maxWidth: .infinity).accessibilityLabel("AirPlay")
-            Button { showArtwork = true } label: { utilIcon("opticaldisc") }.accessibilityLabel("Vinyl artwork")
+            Button { showArtwork = true } label: { utilIcon("opticaldisc") }.accessibilityLabel("Vinyl artwork").disabled(m.isDemo)
         }
         .frame(maxWidth: 560).frame(maxWidth: .infinity)
         .opacity(showControls ? 1 : 0).allowsHitTesting(showControls)

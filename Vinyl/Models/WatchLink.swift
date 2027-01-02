@@ -42,7 +42,7 @@ import WatchConnectivity
     }
 
     private func currentState() -> WatchState {
-        guard model.provider != nil else { return WatchState() }
+        guard model.provider != nil, !model.isDemo else { return WatchState() }   // the demo stays on the phone
         var s = WatchState(connected: true)
         guard let track = model.state.track else { return s }
         s.title = track.title

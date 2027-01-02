@@ -56,8 +56,12 @@ struct Onboarding: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 20) {
                 Text("Lunara").font(.system(size: 44, weight: .thin)).foregroundStyle(.white)
+                Text("Your Apple Music songs on a spinning record.")
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center).padding(.horizontal, 32)
                 Button("Connect Apple Music") { Task { await model.connect(AppleMusicProvider()) } }
                     .buttonStyle(.borderedProminent)
+                Button("Try it without Apple Music") { Task { await model.connect(DemoProvider()) } }
+                    .buttonStyle(.bordered)
                 if let e = model.error {
                     Text(e).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center).padding()
                 }

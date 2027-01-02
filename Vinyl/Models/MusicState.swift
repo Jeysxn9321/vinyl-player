@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-enum ProviderKind: String { case appleMusic }
+enum ProviderKind: String { case appleMusic, demo }
 
 struct Track: Equatable {
     var id: String
