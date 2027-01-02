@@ -97,6 +97,8 @@ import Combine
         let changed = s.track?.id != state.track?.id
         let playChanged = s.isPlaying != state.isPlaying
         state = s
+        // A new song while playing changes nothing here: the needle only drops and lifts on play and pause.
+        VinylSound.shared.update(playing: s.isPlaying && s.track != nil)
         if playChanged { updateAwake() }
         guard changed else {
             if playChanged { share() }
@@ -190,6 +192,7 @@ import Combine
 
     private func clearScreen() {
         artTask?.cancel(); artID = nil; art = nil; tint = Color(white: 0.06); state = MusicState()
+        VinylSound.shared.stop()
         updateAwake()
     }
 
