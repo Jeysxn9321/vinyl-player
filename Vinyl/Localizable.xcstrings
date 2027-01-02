@@ -67,17 +67,6 @@
         }
       }
     },
-    "Add the “Lunara collection” widget, touch and hold it, choose Edit Widget, tap an album slot, then pick from your recently played, your library and the top albums, or search by album or artist name. Pick up to 6; each slot stores that exact album.": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajoutez le widget « Collection Lunara », maintenez-le enfoncé, choisissez Modifier le widget, touchez un emplacement d’album, puis choisissez parmi vos écoutes récentes, votre bibliothèque et les albums populaires, ou cherchez un album ou un artiste. Jusqu’à 6 albums; chaque emplacement garde cet album précis."
-          }
-        }
-      }
-    },
     "Add to Apple Music library": {
       "extractionState": "manual",
       "localizations": {
@@ -2450,6 +2439,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "À vous"
+          }
+        }
+      }
+    },
+    "Looks up the album on MusicBrainz, the Cover Art Archive and Discogs when a song plays. Your Discogs token stays in this device's Keychain and is only sent to Discogs. Discogs images are never labelled as verified discs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherche l’album sur MusicBrainz, la Cover Art Archive et Discogs quand une chanson joue. Votre jeton Discogs reste dans le trousseau de cet appareil et n’est envoyé qu’à Discogs. Les images de Discogs ne sont jamais présentées comme des disques vérifiés."
           }
         }
       }
