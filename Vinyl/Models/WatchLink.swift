@@ -59,10 +59,10 @@ import WatchConnectivity
         return s
     }
 
-    /// At most 120 px, a few KB.
+    /// At most 240 px (the record's label is half the watch's screen), and never more than 24 KB: a message has a limit.
     private func thumbnail(_ image: UIImage) -> Data? {
         if let c = coverCache, c.image === image { return c.data }
-        let side: CGFloat = 120
+        let side: CGFloat = 240
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -70,7 +70,8 @@ import WatchConnectivity
         let k = side / min(w, h)
         let rect = CGRect(x: (side - w * k) / 2, y: (side - h * k) / 2, width: w * k, height: h * k)
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
-        let data = renderer.jpegData(withCompressionQuality: 0.6) { _ in image.draw(in: rect) }
+        let square = renderer.image { _ in image.draw(in: rect) }
+        let data = [0.7, 0.5, 0.3, 0.1].lazy.compactMap { square.jpegData(compressionQuality: $0) }.first { $0.count <= 24_000 }
         coverCache = (image, data)
         return data
     }
