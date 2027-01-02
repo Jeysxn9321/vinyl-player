@@ -17,6 +17,23 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunara saves a picture to your photos only when you choose to."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunara enregistre une image dans vos photos seulement quand vous le demandez."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
