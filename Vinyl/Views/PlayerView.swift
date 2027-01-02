@@ -53,9 +53,9 @@ import Combine
 
     func setSleep(minutes: Int?) {
         sleepTask?.cancel()
-        guard let minutes else { sleepDeadline = nil; UIApplication.shared.isIdleTimerDisabled = false; return }
+        guard let minutes else { sleepDeadline = nil; updateAwake(); return }
         sleepDeadline = Date().addingTimeInterval(Double(minutes) * 60)
-        UIApplication.shared.isIdleTimerDisabled = true
+        updateAwake()
         sleepTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -66,8 +66,13 @@ import Combine
     func checkSleep() async {
         guard let d = sleepDeadline, Date() >= d else { return }
         sleepTask?.cancel(); sleepDeadline = nil
-        UIApplication.shared.isIdleTimerDisabled = false
+        updateAwake()
         await provider?.pause()
+    }
+
+    /// Called on every change that can matter: play or pause, the setting, the sleep timer, a disconnect.
+    func updateAwake() {
+        KeepAwake.update(playing: state.isPlaying, sleepArmed: sleepDeadline != nil)
     }
 
     // MARK: Save / notices
@@ -91,6 +96,7 @@ import Combine
         let changed = s.track?.id != state.track?.id
         let playChanged = s.isPlaying != state.isPlaying
         state = s
+        if playChanged { updateAwake() }
         guard changed else {
             if playChanged { share() }
             return
@@ -173,6 +179,7 @@ import Combine
         guard let p = provider else { return }
         p.onState = nil; p.disconnect()
         provider = nil; artTask?.cancel(); art = nil; tint = Color(white: 0.06); state = MusicState()
+        updateAwake()
         UserDefaults.standard.removeObject(forKey: Pref.lastProvider)
         SuggestionsWriter.forget()
     }
@@ -341,14 +348,14 @@ struct PlayerView: View {
                 }
                 HStack(spacing: 0) {
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
+                        Haptics.tap(.light); reveal()
                         Task { await m.provider?.setShuffle(!m.state.shuffle) }
                     } label: { modeIcon("shuffle", on: m.state.shuffle) }.accessibilityLabel("Shuffle")
                     Spacer(minLength: 4)
                     btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
                     Color.clear.frame(minWidth: 4, maxWidth: 22, maxHeight: 1)
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
+                        Haptics.tap(.light); reveal()
                         Task { if m.state.isPlaying { await m.provider?.pause() } else { await m.provider?.play() } }
                     } label: {
                         Image(systemName: m.state.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 30)).foregroundStyle(tintLight)
@@ -361,7 +368,7 @@ struct PlayerView: View {
                     btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
                     Spacer(minLength: 4)
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
+                        Haptics.tap(.light); reveal()
                         Task { await m.provider?.setRepeat(m.state.repeatMode.next) }
                     } label: { modeIcon(m.state.repeatMode == .one ? "repeat.1" : "repeat", on: m.state.repeatMode != .off) }
                         .accessibilityLabel("Repeat")
@@ -385,22 +392,22 @@ struct PlayerView: View {
             .frame(width: d * labelFrac, height: d * labelFrac)
             .onTapGesture {
                 if m.state.track == nil { discTapped() }
-                else if m.artwork.variants.count > 1 { UISelectionFeedbackGenerator().selectionChanged(); m.artwork.cycle(1) }
+                else if m.artwork.variants.count > 1 { Haptics.select(); m.artwork.cycle(1) }
                 else { showArtwork = true }
             }
-            .onLongPressGesture(minimumDuration: 0.45) { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); showArtwork = true }
+            .onLongPressGesture(minimumDuration: 0.45) { Haptics.tap(.medium); showArtwork = true }
             .gesture(DragGesture(minimumDistance: 24).onEnded { g in
                 guard abs(g.translation.width) > abs(g.translation.height), abs(g.translation.width) > 30 else { return }
                 // Nothing to cycle: behave like the record, so previous/next track still works across the label.
                 if m.artwork.variants.count <= 1 { swipe(g.translation.width); return }
-                UISelectionFeedbackGenerator().selectionChanged(); m.artwork.cycle(g.translation.width < 0 ? 1 : -1)
+                Haptics.select(); m.artwork.cycle(g.translation.width < 0 ? 1 : -1)
             })
             .accessibilityLabel("Record label artwork").accessibilityHint("Double tap to change, long press for all editions")
     }
 
     /// Swipe on the record: left = previous track, right = next track (as the user asked).
     func swipe(_ dx: CGFloat) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
+        Haptics.tap(.light); reveal()
         if CommandLine.arguments.contains("-demo") { return }
         Task { if dx < 0 { await m.provider?.previous() } else { await m.provider?.next() } }
     }
@@ -589,7 +596,7 @@ struct PlayerView: View {
         VStack(spacing: 6) {
                     HStack(spacing: 30) {
                         Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
+                            Haptics.tap(.light); reveal()
                             Task { await m.provider?.setShuffle(!m.state.shuffle) }
                         } label: { modeIcon("shuffle", on: m.state.shuffle) }.accessibilityLabel("Shuffle")
                         btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
@@ -599,7 +606,7 @@ struct PlayerView: View {
                         }
                         btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
                         Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
+                            Haptics.tap(.light); reveal()
                             Task { await m.provider?.setRepeat(m.state.repeatMode.next) }
                         } label: { modeIcon(m.state.repeatMode == .one ? "repeat.1" : "repeat", on: m.state.repeatMode != .off) }
                             .accessibilityLabel("Repeat")
@@ -614,7 +621,7 @@ struct PlayerView: View {
 
     func btn(_ icon: String, _ label: String, big: Bool = false, _ a: @escaping () async -> Void) -> some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.tap(.light)
             reveal()
             Task { await a() }
         } label: {

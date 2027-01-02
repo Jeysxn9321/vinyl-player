@@ -86,6 +86,7 @@ struct Tonearm: View {
     var onSet: ((Bool) -> Void)? = nil
     @State private var drag: Double?   // live angle while the finger is down
     private let restAngle = -10.0
+    private func onRecord(_ angle: Double) -> Bool { angle > (restAngle + playAngle) / 2 }
     var body: some View {
         let w = length * 0.16
         let W = w * 2.2, H = length + w * 2, cx = W / 2
@@ -127,12 +128,17 @@ struct Tonearm: View {
             .onChanged { g in
                 let base = playing ? playAngle : restAngle
                 // Swinging the tip left (dragging left) lowers it onto the record.
-                drag = min(max(base - Double(g.translation.width) / Double(length) * 57, restAngle), playAngle + 2)
+                let next = min(max(base - Double(g.translation.width) / Double(length) * 57, restAngle), playAngle + 2)
+                if onRecord(next) != onRecord(drag ?? base) { Haptics.select() }   // the tip crosses the record's edge
+                drag = next
             }
             .onEnded { _ in
-                let want = (drag ?? restAngle) > (restAngle + playAngle) / 2
+                let want = onRecord(drag ?? restAngle)
                 drag = nil
-                if want != playing { onSet?(want) }
+                if want != playing {
+                    if want { Haptics.needle() }
+                    onSet?(want)
+                }
             }, including: onSet == nil ? .none : .all)
     }
 }
