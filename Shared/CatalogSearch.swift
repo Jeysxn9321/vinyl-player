@@ -31,36 +31,28 @@ enum CatalogSearch {
         var c = URLComponents(string: "https://api.music.apple.com/v1/catalog/" + access.country + "/" + path)
         c?.queryItems = items
         guard let u = c?.url else { return nil }
-        var r = URLRequest(url: u, timeoutInterval: 8)
+        var r = URLRequest(url: u, timeoutInterval: 5)
         r.setValue("Bearer " + access.token, forHTTPHeaderField: "Authorization")
         guard let (d, answer) = try? await URLSession.shared.data(for: r), (answer as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return d
     }
 
-    /// The best hundred matches, then everything by the artist when the words are an artist's name. nil: no answer.
+    /// For an artist's name, everything by that artist first; then the best matches for the words. nil: no answer.
     static func albums(_ words: String, _ access: CatalogAccess) async -> [SuggestedAlbum]? {
-        let pages = await withTaskGroup(of: (Int, Data?).self) { g -> [Data?] in
-            for i in 0..<4 {
-                g.addTask {
-                    (i, await get("search", [.init(name: "term", value: words), .init(name: "types", value: i == 0 ? "albums,artists" : "albums"),
-                                             .init(name: "limit", value: "25"), .init(name: "offset", value: String(i * 25))], access))
-                }
-            }
-            var all: [Data?] = Array(repeating: nil, count: 4)
-            for await (i, d) in g { all[i] = d }
-            return all
+        func page(_ offset: Int, _ types: String) async -> Data? {
+            await get("search", [.init(name: "term", value: words), .init(name: "types", value: types),
+                                 .init(name: "limit", value: "25"), .init(name: "offset", value: String(offset))], access)
         }
-        guard let first = pages[0] else { return nil }
-        var found = pages.compactMap { $0 }.flatMap { CatalogSearch.found(in: $0) }
-        if let artist = CatalogSearch.artist(in: first, named: words) {
-            for offset in [0, 100] {
-                guard let d = await get("artists/" + artist + "/albums", [.init(name: "limit", value: "100"), .init(name: "offset", value: String(offset))], access) else { break }
-                let more = list(d)
-                found += more
-                if more.count < 100 { break }
-            }
+        guard let first = await page(0, "albums,artists") else { return nil }
+        let best = CatalogSearch.found(in: first)
+        if let id = CatalogSearch.artist(in: first, named: words) {
+            let theirs = await get("artists/" + id + "/albums", [.init(name: "limit", value: "100")], access)
+            return unique((theirs.map { list($0) } ?? []) + best)
         }
-        return unique(found)
+        async let second = page(25, "albums")
+        async let third = page(50, "albums")
+        let more = await [second, third].compactMap { $0 }.flatMap { CatalogSearch.found(in: $0) }
+        return unique(best + more)
     }
 
     static func albums(ids: [String], _ access: CatalogAccess) async -> [SuggestedAlbum] {

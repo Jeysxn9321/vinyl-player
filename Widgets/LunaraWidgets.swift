@@ -57,7 +57,8 @@ struct AlbumEntity: AppEntity {
     var art: String
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(title)", subtitle: "\(artist)", image: URL(string: art).map { DisplayRepresentation.Image(url: $0) })
+        DisplayRepresentation(title: "\(title)", subtitle: "\(artist)", // small: the picker loads one for every row, in an extension that has little memory
+                              image: URL(string: art.replacingOccurrences(of: "400x400", with: "120x120")).map { DisplayRepresentation.Image(url: $0) })
     }
     init(id: String, title: String, artist: String, art: String) { self.id = id; self.title = title; self.artist = artist; self.art = art }
     init(suggestion s: SuggestedAlbum) { self.init(id: s.id, title: s.title, artist: s.artist, art: s.art) }
@@ -75,7 +76,7 @@ struct AlbumQuery: EntityStringQuery {
     private func fetch(_ path: String, _ items: [URLQueryItem]) async -> [AlbumEntity] {
         var c = URLComponents(string: "https://itunes.apple.com/" + path)!
         c.queryItems = items
-        guard let u = c.url, let (d, _) = try? await URLSession.shared.data(from: u),
+        guard let u = c.url, let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 5)),
               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let rs = j["results"] as? [[String: Any]] else { return [] }
         return rs.filter { ($0["wrapperType"] as? String) == "collection" }.compactMap { AlbumEntity($0) }
@@ -100,24 +101,40 @@ struct AlbumQuery: EntityStringQuery {
     }
 
     /// Apple Music's whole catalogue. Without the app's key (Lunara not opened for a long time), the iTunes store, which has
-    /// fewer albums and refuses after about twenty searches a minute.
+    /// fewer albums and refuses after about twenty searches a minute. Always answers, and never throws: the picker would
+    /// otherwise stay on "Loading".
     func entities(matching string: String) async throws -> IntentItemCollection<AlbumEntity> {
-        // asked at every letter: only the word one stops at is searched
-        try await Task.sleep(nanoseconds: 300_000_000)
         let words = string.trimmingCharacters(in: .whitespacesAndNewlines)
         let mine = CatalogSearch.matching(words, in: AlbumSuggestions.load()?.mine ?? [])
-        guard words.count >= 2 else { return IntentItemCollection(items: mine.map { AlbumEntity(suggestion: $0) }) }
-        if let access = CatalogAccess.load(), let got = await CatalogSearch.albums(words, access) {
-            return IntentItemCollection(items: CatalogSearch.unique(mine + got).map { AlbumEntity(suggestion: $0) })
+        var found = mine
+        if words.count >= 2 {
+            // asked at every letter: one that is already out of date asks for nothing
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if !Task.isCancelled { found += await Self.within(7) { await search(words) } ?? [] }
         }
-        var got: [AlbumEntity] = []
-        for country in AlbumSuggestions.storeCountries where got.isEmpty {
-            got = await fetch("search", [.init(name: "term", value: words), .init(name: "media", value: "music"),
-                                         .init(name: "entity", value: "album"), .init(name: "limit", value: "200"),
-                                         .init(name: "country", value: country)])
+        return IntentItemCollection(items: CatalogSearch.unique(found).prefix(120).map { AlbumEntity(suggestion: $0) })
+    }
+
+    private func search(_ words: String) async -> [SuggestedAlbum] {
+        if let access = CatalogAccess.load(), let got = await CatalogSearch.albums(words, access) { return got }
+        for country in AlbumSuggestions.storeCountries {
+            let got = await fetch("search", [.init(name: "term", value: words), .init(name: "media", value: "music"),
+                                             .init(name: "entity", value: "album"), .init(name: "limit", value: "100"),
+                                             .init(name: "country", value: country)])
+            if !got.isEmpty { return got.map { SuggestedAlbum(id: $0.id, title: $0.title, artist: $0.artist, art: $0.art) } }
         }
-        var seen = Set<String>()
-        return IntentItemCollection(items: (mine.map { AlbumEntity(suggestion: $0) } + got).filter { seen.insert($0.id).inserted })
+        return []
+    }
+
+    /// nil when it takes longer than that.
+    private static func within<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { g in
+            g.addTask { await work() }
+            g.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); return nil }
+            let first = await g.next() ?? nil
+            g.cancelAll()
+            return first
+        }
     }
 
     func suggestedEntities() async throws -> IntentItemCollection<AlbumEntity> {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// One album offered by the widget's picker. `id` is an Apple Music catalogue ID.
-struct SuggestedAlbum: Codable, Equatable {
+struct SuggestedAlbum: Codable, Equatable, Sendable {
     var id: String
     var title: String
     var artist: String
@@ -67,7 +67,7 @@ struct AlbumSuggestions: Codable, Equatable {
     static func topAlbums(limit: Int) async -> [SuggestedAlbum] {
         for country in storeCountries {
             let address = "https://itunes.apple.com/\(country.lowercased())/rss/topalbums/limit=\(limit)/json"
-            guard let u = URL(string: address), let (d, _) = try? await URLSession.shared.data(from: u) else { continue }
+            guard let u = URL(string: address), let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 5)) else { continue }
             let list = feed(d)
             if !list.isEmpty { return list }
         }
