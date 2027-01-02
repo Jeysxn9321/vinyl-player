@@ -130,7 +130,7 @@ struct AlbumTracksView: View {
     @State private var songs: [SongItem] = []
     @State private var loading = true
     @State private var message: String?
-    @State private var sides = false
+    @AppStorage("vinylSides") private var sides = true      // on until turned off, then remembered for every album
     @State private var inWidget = false
 
     func row(_ s: SongItem) -> some View {
