@@ -67,7 +67,7 @@ struct ShelfView: View {
         save()
     }
 
-    private func save() { AlbumSuggestions.setShelf(shelf) }
+    private func save() { AlbumSuggestions.setShelf(shelf); LunaraShortcuts.albumsChanged() }
 
     /// The app's own catalogue search; an artist whose name was typed comes with all their albums.
     private func search() async {

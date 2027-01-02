@@ -9,6 +9,7 @@ import MusicKit
     static func refresh(_ am: AppleMusicProvider) async {
         guard SharedStore.available, !running, !CommandLine.arguments.contains("-demo") else { return }
         await shareCatalog(am)
+        LunaraShortcuts.albumsChanged()
         let old = AlbumSuggestions.load()
         if old != nil, let last = UserDefaults.standard.object(forKey: stampKey) as? Date,
            Date().timeIntervalSince(last) < 3600 { return }
@@ -33,6 +34,7 @@ import MusicKit
         guard !clean.isEmpty else { return }
         AlbumSuggestions.save(clean)
         UserDefaults.standard.set(Date(), forKey: stampKey)
+        LunaraShortcuts.albumsChanged()
     }
 
     /// The key for the widget's own searches, renewed a week before it ends.
