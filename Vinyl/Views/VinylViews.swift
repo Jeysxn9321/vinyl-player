@@ -86,6 +86,8 @@ struct Tonearm: View {
     var onSet: ((Bool) -> Void)? = nil
     @State private var drag: Double?   // live angle while the finger is down
     private let restAngle = -10.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var swing: Animation { reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 1.0, dampingFraction: 0.8) }
     private func onRecord(_ angle: Double) -> Bool { angle > (restAngle + playAngle) / 2 }
     var body: some View {
         let w = length * 0.16
@@ -122,8 +124,8 @@ struct Tonearm: View {
         .frame(width: W, height: H, alignment: .top)
         .contentShape(Rectangle())
         .rotationEffect(.degrees(drag ?? (playing ? playAngle : restAngle)), anchor: .init(x: 0.5, y: w * 1.1 / (length + w * 2)))
-        .animation(drag == nil ? .spring(response: 1.0, dampingFraction: 0.8) : nil, value: drag)
-        .animation(.spring(response: 1.0, dampingFraction: 0.8), value: playing)
+        .animation(drag == nil ? swing : nil, value: drag)
+        .animation(swing, value: playing)
         .gesture(DragGesture(minimumDistance: 2)
             .onChanged { g in
                 let base = playing ? playAngle : restAngle
@@ -158,6 +160,8 @@ struct SpinningDisc: View {
     @AppStorage(Pref.labelSize) private var labelSize = LabelSize.medium.rawValue
     /// Portrait passes the real title but only shows it on the label for the "Title" style.
     var inlineTitle = true
+    /// Reduce Motion: the record stays still (no spin, no coasting); the progress bar still shows that it plays.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let period = 3.6   // seconds per revolution (slowed from 1.8, which looked too fast)
     @State private var accumulated = 0.0   // seconds of spin before current run
     @State private var runStart: Date?
@@ -166,7 +170,7 @@ struct SpinningDisc: View {
     private func coastDistance(_ t: Double) -> Double { let c = min(max(t, 0), coastTime); return c - c * c / (2 * coastTime) }
 
     var body: some View {
-        TimelineView(.animation(paused: !playing && coastStart == nil)) { tl in
+        TimelineView(.animation(paused: reduceMotion || (!playing && coastStart == nil))) { tl in
             let run = runStart.map { tl.date.timeIntervalSince($0) } ?? 0
             let coast = coastStart.map { coastDistance(tl.date.timeIntervalSince($0)) } ?? 0
             VinylDisc(color: color, label: label,
@@ -174,7 +178,7 @@ struct SpinningDisc: View {
                       labelScale: (LabelSize(rawValue: labelSize) ?? .medium).scaled(labelScale),
                       pattern: VinylPattern(rawValue: pattern) ?? .plain, dust: dust,
                       labelStyle: LabelStyle(rawValue: labelStyle) ?? .artwork)
-                .rotationEffect(.degrees(((accumulated + run + coast) / period).truncatingRemainder(dividingBy: 1) * 360))
+                .rotationEffect(.degrees(reduceMotion ? 0 : ((accumulated + run + coast) / period).truncatingRemainder(dividingBy: 1) * 360))
         }
         // Light reflections stay fixed while the record turns.
         .overlay {
@@ -190,6 +194,7 @@ struct SpinningDisc: View {
                 runStart = Date()
             } else if let s = runStart {
                 accumulated += Date().timeIntervalSince(s); runStart = nil
+                if reduceMotion { return }
                 let c = Date(); coastStart = c
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(coastTime))

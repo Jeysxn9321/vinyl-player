@@ -206,6 +206,7 @@ struct PlayerView: View {
     @State private var showControls = !CommandLine.arguments.contains("-hidden")
     @State private var hideTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panelHeight: CGFloat = 230      // of the landscape controls, measured
     @State private var openingAlbum = false            // a widget was tapped: its album page is on its way
     @State private var showQueue = CommandLine.arguments.contains("-queue")
@@ -455,7 +456,7 @@ struct PlayerView: View {
             Tonearm(playing: m.state.isPlaying, length: armLen, playAngle: 12, glow: tintLight, onSet: setPlaying)
                 .offset(x: side * 1.82 - aw * 1.1, y: side * 0.03 - aw * 1.1)
         }
-        .animation(.spring(response: 0.9, dampingFraction: 0.85), value: m.state.isPlaying)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.9, dampingFraction: 0.85), value: m.state.isPlaying)
         .frame(width: side * 1.95, height: side, alignment: .topLeading)
         .accessibilityHidden(true)
     }
