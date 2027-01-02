@@ -324,8 +324,7 @@ struct AMCharts {
     }
 
     /// The song's page in Apple Music: shared with the record's picture and, in the App Store build, where its lyrics are.
-    /// A library song may have no address of its own:
-    /// the catalogue is then searched, and the last resort is Apple Music's own search page.
+    /// A library song may have no address of its own: the catalogue is then searched, and the last resort is Apple Music's own search page.
     func appleMusicURL(for t: Track) async -> URL? {
         if let u = (try? await song(t.id))?.url { return u }
         var r = MusicCatalogSearchRequest(term: "\(t.title) \(t.artist)", types: [Song.self])
