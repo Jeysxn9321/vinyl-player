@@ -1,0 +1,27 @@
+name: Watch screenshots
+on: [workflow_dispatch, push]
+jobs:
+  shots:
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen
+      - run: xcodebuild -list -project Vinyl.xcodeproj; xcrun simctl list devices available | grep -i watch
+      - run: |
+          SCHEME=$(xcodebuild -list -project Vinyl.xcodeproj | grep -iE "watch" | tail -1 | xargs)
+          xcodebuild -project Vinyl.xcodeproj -target "$SCHEME" -sdk watchsimulator -configuration Debug SYMROOT=$PWD/build CODE_SIGNING_ALLOWED=NO build | tail -30
+          APP=$(find build -name "*.app" -maxdepth 3 | head -1); ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          mkdir -p shots
+          for NAME in "46mm" "42mm" "49mm"; do
+            UDID=$(xcrun simctl list devices available | grep -i "watch" | grep "$NAME" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+            [ -z "$UDID" ] && continue
+            xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl install "$UDID" "$APP"; xcrun simctl launch "$UDID" "$ID" -demo
+            sleep 4; xcrun simctl io "$UDID" screenshot "shots/$NAME-a.png"; sleep 7; xcrun simctl io "$UDID" screenshot "shots/$NAME-b.png"
+            xcrun simctl shutdown "$UDID"
+          done; ls -la shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: watch, path: shots }
