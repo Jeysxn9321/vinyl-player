@@ -199,6 +199,8 @@ struct PlayerView: View {
     @State private var showControls = !CommandLine.arguments.contains("-hidden")
     @State private var hideTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
+    @State private var panelHeight: CGFloat = 230      // of the landscape controls, measured
+    @State private var openingAlbum = false            // a widget was tapped: its album page is on its way
     @State private var showQueue = CommandLine.arguments.contains("-queue")
     @State private var showAM = CommandLine.arguments.contains("-ambrowser")
     @State private var showSettings = CommandLine.arguments.contains("-settings")
@@ -220,23 +222,35 @@ struct PlayerView: View {
     @AppStorage(Pref.theme) private var theme = AppTheme.auto.rawValue
     private var discColor: Color { VinylColor(rawValue: vinylColor)?.color ?? m.tint }
 
+    private struct PanelHeight: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    }
+
     var body: some View {
         GeometryReader { g in
             let lm = LayoutMetrics(size: g.size)
             let wide = lm.shape != .portrait
             let side = lm.recordSide
             if wide {
-                // Landscape: the sleeve and the record as large as fits; a tap brings the controls back for a few seconds.
+                // Landscape: the sleeve and the record as large as fits; a tap brings the controls back for a few seconds, and
+                // the picture then moves up and shrinks, so that nothing is written over it.
+                let free = max(140, g.size.height - (showControls ? panelHeight : 0) - 16)
+                let k = min(1, free / (side * 1.1))      // the tonearm's pivot stands a tenth above the sleeve
                 composition(side)
-                    .frame(width: g.size.width, height: g.size.height)
+                    .scaleEffect(k)
+                    .offset(y: side * k * 0.05)
+                    .frame(width: g.size.width, height: showControls ? free + 16 : g.size.height)
+                    .frame(width: g.size.width, height: g.size.height, alignment: .top)
                     .contentShape(Rectangle())
-                    .onTapGesture { if showControls && autoHide { hideTask?.cancel(); withAnimation(.easeIn(duration: 0.3)) { showControls = false } } else { reveal() } }
+                    .onTapGesture { if showControls && autoHide { hideTask?.cancel(); withAnimation(.easeInOut(duration: 0.35)) { showControls = false } } else { reveal() } }
                     .overlay(alignment: .bottom) {
-                        VStack(spacing: 12) { info(lm.showsProgress); controls }
-                            .padding(.horizontal, 24).padding(.top, 40).padding(.bottom, 8)
-                            .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                        VStack(spacing: 8) { info(lm.showsProgress); controls }
+                            .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 8)
+                            .background(GeometryReader { p in Color.clear.preference(key: PanelHeight.self, value: p.size.height) })
                             .opacity(showControls ? 1 : 0).allowsHitTesting(showControls)
                     }
+                    .onPreferenceChange(PanelHeight.self) { panelHeight = $0 }
             } else {
                 portrait(g.size)
             }
@@ -325,13 +339,14 @@ struct PlayerView: View {
                     HStack { Text(fmt(m.state.progress)); Spacer(); Text("-" + fmt(max(0, t.duration - m.state.progress))) }
                         .font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
                 }
-                HStack(spacing: 22) {
+                HStack(spacing: 0) {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
                         Task { await m.provider?.setShuffle(!m.state.shuffle) }
                     } label: { modeIcon("shuffle", on: m.state.shuffle) }.accessibilityLabel("Shuffle")
-                    Spacer()
+                    Spacer(minLength: 4)
                     btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
+                    Color.clear.frame(minWidth: 4, maxWidth: 22, maxHeight: 1)
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
                         Task { if m.state.isPlaying { await m.provider?.pause() } else { await m.provider?.play() } }
@@ -342,8 +357,9 @@ struct PlayerView: View {
                             .overlay(Circle().stroke(tintLight.opacity(0.9), lineWidth: 2))
                             .shadow(color: tintLight.opacity(0.6), radius: 14)
                     }.accessibilityLabel(m.state.isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+                    Color.clear.frame(minWidth: 4, maxWidth: 22, maxHeight: 1)
                     btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
                         Task { await m.provider?.setRepeat(m.state.repeatMode.next) }
@@ -351,7 +367,7 @@ struct PlayerView: View {
                         .accessibilityLabel("Repeat")
                 }
                 .opacity(showControls ? 1 : 0).allowsHitTesting(showControls).padding(.top, 8)
-                utilityRow.padding(.top, 2)
+                utilityRow.padding(.top, 2).padding(.horizontal, -10)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 24).padding(.bottom, 20)
@@ -437,8 +453,8 @@ struct PlayerView: View {
         .accessibilityHidden(true)
     }
     func info(_ progress: Bool) -> some View {
-        VStack(spacing: 14) {
         VStack(spacing: 4) {
+        VStack(spacing: 2) {
                         Button { openAlbum() } label: { Text(m.state.track?.title ?? String(localized: "Nothing playing")).font(.title3.bold()) }
                             .buttonStyle(.plain).accessibilityHint("Opens the album")
                         Button { openArtist() } label: { Text(m.state.track?.artist ?? "").font(.subheadline).foregroundStyle(.white.opacity(0.65)) }
@@ -455,7 +471,7 @@ struct PlayerView: View {
         }
     }
     @ViewBuilder var pill: some View {
-        if m.state.track == nil, m.provider != nil || m.state.provider != nil {
+        if m.state.track == nil, !openingAlbum, catalog == nil, m.provider != nil || m.state.provider != nil {
             Text(pillText)
                 .font(.footnote.weight(.medium)).foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 7)
@@ -470,7 +486,7 @@ struct PlayerView: View {
 
     /// Controls fade out like the reference video; a tap brings them back for a few seconds.
     func reveal() {
-        withAnimation(.easeOut(duration: 0.25)) { showControls = true }
+        withAnimation(.easeInOut(duration: 0.3)) { showControls = true }
         hideTask?.cancel()
         guard autoHide else { return }
         hideTask = Task {
@@ -483,6 +499,7 @@ struct PlayerView: View {
     func openPending() {
         guard let id = m.pendingAlbum, m.provider != nil else { return }
         m.pendingAlbum = nil
+        openingAlbum = true
         let covered = showSettings || showQueue || showAM || showLyrics || showArtwork || showAddToPlaylist || catalog != nil
         showSettings = false; showQueue = false; showAM = false; showLyrics = false
         showArtwork = false; showAddToPlaylist = false; catalog = nil
@@ -490,6 +507,7 @@ struct PlayerView: View {
             // On a cold launch the player has only just appeared: a sheet asked for too early is dropped.
             try? await Task.sleep(nanoseconds: covered ? 600_000_000 : 300_000_000)
             catalog = CatalogTarget(kind: .album, artist: "", albumID: id)
+            openingAlbum = false
         }
     }
 
@@ -512,10 +530,9 @@ struct PlayerView: View {
         catalog = CatalogTarget(kind: .album, artist: t.artist, album: t.album, songID: t.id)
     }
 
-    /// Library / queue / settings icons.
+    /// Library / queue / settings icons: they share the width there is (the folded Duo is narrow), up to a comfortable spacing.
     var utilityRow: some View {
-        HStack(spacing: 28) {
-            Spacer()
+        HStack(spacing: 0) {
             if showsLibraryButton {
                 Button { showAM = true } label: { utilIcon("square.stack") }.accessibilityLabel("Library")
             }
@@ -542,10 +559,10 @@ struct PlayerView: View {
                 ForEach([5, 15, 30, 45, 60], id: \.self) { n in Button("\(n) minutes") { m.setSleep(minutes: n); reveal() } }
                 Text("Keeps the screen on until it ends")
             } label: { utilIcon(m.sleepDeadline == nil ? "moon.zzz" : "moon.zzz.fill") }.accessibilityLabel("Sleep timer")
-            AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay")
+            AirPlayButton().frame(width: 40, height: 44).frame(maxWidth: .infinity).accessibilityLabel("AirPlay")
             Button { showArtwork = true } label: { utilIcon("opticaldisc") }.accessibilityLabel("Vinyl artwork")
-            Spacer()
         }
+        .frame(maxWidth: 560).frame(maxWidth: .infinity)
         .opacity(showControls ? 1 : 0).allowsHitTesting(showControls)
     }
     private var showsLibraryButton: Bool {
@@ -558,7 +575,7 @@ struct PlayerView: View {
             .frame(minWidth: 44, minHeight: 44)
     }
     func utilIcon(_ n: String) -> some View {
-        Image(systemName: n).font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
+        Image(systemName: n).font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
     }
     /// Lightened record colour used for accents (progress, play ring); near-white when the record is black.
     var tintLight: Color {
@@ -568,41 +585,8 @@ struct PlayerView: View {
         return sat < 0.1 ? Color(white: 0.92) : Color(hue: Double(h), saturation: Double(min(sat, 0.45)), brightness: 0.95)
     }
 
-    var controlsRow: some View {
-        HStack(spacing: 24) {
-            btn(m.state.isPlaying ? "pause.fill" : "play.fill", m.state.isPlaying ? String(localized: "Pause") : String(localized: "Play")) {
-                if m.state.isPlaying { await m.provider?.pause() } else { await m.provider?.play() }
-            }
-            Spacer()
-            btn("backward.fill", String(localized: "Previous")) { await m.provider?.previous() }
-            btn("forward.fill", String(localized: "Next")) { await m.provider?.next() }
-            if showsLibraryButton {
-                Button { showAM = true } label: {
-                    Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel("Library")
-            }
-            Button { showSettings = true } label: {
-                Image(systemName: "gearshape").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-            }.accessibilityLabel("Settings")
-            Button { showQueue = true } label: {
-                Image(systemName: "list.bullet").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-            }.accessibilityLabel("Queue")
-#if APPSTORE
-            Button { openInAppleMusic() } label: {
-                Image(systemName: "arrow.up.forward.app").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-            }.accessibilityLabel("Open in Apple Music").disabled(m.state.track == nil)
-#else
-            Button { showLyrics = true } label: {
-                Image(systemName: "quote.bubble").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-            }.accessibilityLabel("Lyrics")
-#endif
-        }
-        .opacity(showControls ? 1 : 0)
-        .allowsHitTesting(showControls)
-    }
-
     var controls: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 6) {
                     HStack(spacing: 30) {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred(); reveal()
@@ -620,25 +604,7 @@ struct PlayerView: View {
                         } label: { modeIcon(m.state.repeatMode == .one ? "repeat.1" : "repeat", on: m.state.repeatMode != .off) }
                             .accessibilityLabel("Repeat")
                     }
-                    HStack(spacing: 20) {
-                        if showsLibraryButton {
-                            Button { showAM = true } label: {
-                                Image(systemName: "square.stack").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                            }.accessibilityLabel("Library")
-                        }
-                        Button { showSettings = true } label: {
-                            Image(systemName: "gearshape").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                        }.accessibilityLabel("Settings")
-                        Button { showQueue = true } label: {
-                            Image(systemName: "list.bullet").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                        }.accessibilityLabel("Queue")
-                        Button { showLyrics = true } label: {
-                            Image(systemName: "quote.bubble").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                        }.accessibilityLabel("Lyrics")
-                        Button { showArtwork = true } label: {
-                            Image(systemName: "opticaldisc").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7)).frame(minWidth: 44, minHeight: 44)
-                        }.accessibilityLabel("Vinyl artwork")
-                    }
+                    utilityRow
         }
         .opacity(showControls ? 1 : 0)
         .allowsHitTesting(showControls)
