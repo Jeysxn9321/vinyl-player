@@ -80,6 +80,7 @@ struct SettingsView: View {
                 if SharedStore.available {
                     Section { NavigationLink { ShelfView(m: m) } label: { Label("Widget albums", systemImage: "square.grid.2x2") } }
                 }
+                Section { HistoryLink(m: m) }
                 Section("Appearance") {
                     Toggle("Hide controls automatically", isOn: $autoHide)
                     Toggle("Tint the record from the artwork", isOn: $tint)
@@ -159,6 +160,7 @@ struct SettingsView: View {
                         ForEach(AppTheme.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                     }
                 }
+                IconSection()
                 helpAndAbout
             }
             .navigationTitle("Settings")
