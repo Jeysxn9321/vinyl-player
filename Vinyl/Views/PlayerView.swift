@@ -96,6 +96,7 @@ import Combine
     private func apply(_ s: MusicState) {
         let changed = s.track?.id != state.track?.id
         let playChanged = s.isPlaying != state.isPlaying
+        ListeningHistory.shared.observe(s, from: appleMusic)
         state = s
         // A new song while playing changes nothing here: the needle only drops and lifts on play and pause.
         VinylSound.shared.update(playing: s.isPlaying && s.track != nil)
@@ -233,7 +234,8 @@ struct PlayerView: View {
     @State private var openingAlbum = false            // a widget was tapped: its album page is on its way
     @State private var showQueue = CommandLine.arguments.contains("-queue")
     @State private var showAM = CommandLine.arguments.contains("-ambrowser")
-    @State private var showSettings = CommandLine.arguments.contains("-settings")
+    @State private var showSettings = CommandLine.arguments.contains("-settings") || CommandLine.arguments.contains("-history")
+    @State private var showShare = CommandLine.arguments.contains("-sharecard")
     @State private var showArtwork = CommandLine.arguments.contains("-artwork")
     @State private var showAddToPlaylist = false
     @State private var showLyrics = CommandLine.arguments.contains("-lyrics")
@@ -310,6 +312,7 @@ struct PlayerView: View {
 #endif
         .sheet(isPresented: $showAddToPlaylist) { AddToPlaylistView(m: m, trackID: m.state.track?.id ?? "") }
         .sheet(item: $catalog) { CatalogView(m: m, target: $0) }
+        .sheet(isPresented: $showShare) { ShareCardSheet(m: m) }
         .sheet(isPresented: $showArtwork) { ArtworkSelectorView(art: m.artwork, streamingCover: m.art) }
         .background {
             ZStack {
@@ -549,9 +552,9 @@ struct PlayerView: View {
         guard let id = m.pendingAlbum, m.provider != nil, !m.isDemo else { return }
         m.pendingAlbum = nil
         openingAlbum = true
-        let covered = showSettings || showQueue || showAM || showLyrics || showArtwork || showAddToPlaylist || catalog != nil
+        let covered = showSettings || showQueue || showAM || showLyrics || showArtwork || showAddToPlaylist || showShare || catalog != nil
         showSettings = false; showQueue = false; showAM = false; showLyrics = false
-        showArtwork = false; showAddToPlaylist = false; catalog = nil
+        showArtwork = false; showAddToPlaylist = false; showShare = false; catalog = nil
         Task {
             // On a cold launch the player has only just appeared: a sheet asked for too early is dropped.
             try? await Task.sleep(nanoseconds: covered ? 600_000_000 : 300_000_000)
@@ -592,6 +595,7 @@ struct PlayerView: View {
                     Label("Add to Apple Music library", systemImage: "heart")
                 }
                 Button { showAddToPlaylist = true } label: { Label("Add to playlist…", systemImage: "text.badge.plus") }
+                Button { showShare = true } label: { Label("Share this record", systemImage: "square.and.arrow.up") }
             } label: { utilIcon(m.state.track.map { m.saved.contains($0.id) } == true ? "heart.fill" : "heart") }
                 .accessibilityLabel("Save or add to playlist").disabled(m.state.track == nil || m.isDemo)
 #if APPSTORE

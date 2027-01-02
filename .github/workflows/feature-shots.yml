@@ -1,0 +1,43 @@
+name: Feature shots
+on: { push: { branches: [features] } }
+jobs:
+  appstore:
+    runs-on: xcode-27
+    env: { DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen
+      - run: |
+          set -o pipefail
+          xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) APPSTORE' build 2>&1 | grep -E "error:|BUILD|ppIntents.*(warning|error)"
+  shots:
+    runs-on: xcode-27
+    env: { DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen
+      - run: |
+          set -o pipefail
+          xcodebuild -project Vinyl.xcodeproj -scheme Vinyl -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD"
+      - timeout-minutes: 20
+        run: |
+          mkdir -p shots
+          for NAME in "iPhone 18 Pro Max" "iPad Pro 13-inch (M5)"; do
+            T=$(echo "$NAME" | cut -c1-6 | tr -d ' ')
+            U=$(xcrun simctl list devices available | grep "$NAME (" | head -1 | grep -oE '[0-9A-F-]{36}')
+            [ -z "$U" ] && continue
+            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+            xcrun simctl install "$U" build/Build/Products/Debug-iphonesimulator/Vinyl.app
+            s() { N=$1; shift; xcrun simctl launch "$U" app.atrium.lunara "$@"; sleep 6; xcrun simctl io "$U" screenshot "shots/${T}_$N.png"; xcrun simctl terminate "$U" app.atrium.lunara; }
+            s onboarding
+            s try -trydemo
+            s share -demo -sharecard
+            s share2 -demo -sharecard -vinylColor red -vinylPattern splatter -appTheme ocean
+            s history -demo -history
+            s settings -demo -settings
+            s settingsfr -demo -settings -AppleLanguages "(fr)"
+            xcrun simctl shutdown "$U"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }

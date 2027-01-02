@@ -69,10 +69,10 @@ struct SettingsView: View {
                 if SharedStore.available {
                     Section { NavigationLink { ShelfView(m: m) } label: { Label("Widget albums", systemImage: "square.grid.2x2") } }
                 }
-                // B: history
+                Section { HistoryLink(m: m) }
                 recordSection
                 backgroundSection
-                // B: icon
+                IconSection()
                 artworkSection
                 helpAndAbout
             }

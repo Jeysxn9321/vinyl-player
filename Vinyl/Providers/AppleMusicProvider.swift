@@ -52,6 +52,22 @@ struct AMCharts {
         let up = entries.enumerated().filter { $0.offset > idx }.prefix(50).map { item($0.element, $0.offset) }
         return .init(now: cur.map { item($0, max(idx, 0)) }, upNext: Array(up))
     }
+    /// The queue as it stands, for the listening history. nil with the system-player fallback.
+    func queueSongs() -> (songs: [Track], current: Int)? {
+        guard !useMP, let cur = player.queue.currentEntry else { return nil }
+        let entries = Array(player.queue.entries)
+        guard let index = entries.firstIndex(where: { $0.id == cur.id }) else { return nil }
+        let songs: [Track] = entries.map { e in
+            // An entry that is not a resolved song has no length: the history then leaves it alone.
+            guard case .song(let s)? = e.item else { return Track(id: e.id, title: e.title, artist: "", album: "", artworkURL: nil, duration: 0) }
+            return Track(id: s.id.rawValue, title: s.title, artist: s.artistName, album: s.albumTitle ?? "",
+                         artworkURL: s.artwork?.url(width: 600, height: 600), duration: s.duration ?? 0)
+        }
+        return (songs, index)
+    }
+    var hasQueue: Bool { useMP ? mp.nowPlayingItem != nil : player.queue.currentEntry != nil }
+    var isPlaying: Bool { useMP ? mp.playbackState == .playing : player.state.playbackStatus == .playing }
+
     /// Jump to a row of the up-next list (row id = position in the queue entries).
     func jump(toRow n: Int, from now: Int) async {
         if useMP {
@@ -307,9 +323,8 @@ struct AMCharts {
         return Array(out.prefix(30))
     }
 
-#if APPSTORE
-    /// The song's page in Apple Music, which shows its lyrics. A library song may have no address of its own:
-    /// the catalogue is then searched, and the last resort is Apple Music's own search page.
+    /// The song's page in Apple Music: shared with the record's picture and, in the App Store build, where its lyrics are.
+    /// A library song may have no address of its own: the catalogue is then searched, and the last resort is Apple Music's own search page.
     func appleMusicURL(for t: Track) async -> URL? {
         if let u = (try? await song(t.id))?.url { return u }
         var r = MusicCatalogSearchRequest(term: "\(t.title) \(t.artist)", types: [Song.self])
@@ -324,7 +339,6 @@ struct AMCharts {
         c.queryItems = [URLQueryItem(name: "term", value: "\(t.title) \(t.artist)")]
         return c.url
     }
-#endif
 
     // MARK: adding to playlists
     func myPlaylists() async throws -> [Playlist] {

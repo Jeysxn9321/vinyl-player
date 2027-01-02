@@ -45,7 +45,10 @@ import SwiftUI
                     sc.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
                 }
             }
-        } else if model.provider == nil { Onboarding(model: model).task { await model.restore() } } else { PlayerView(m: model) }
+        } else if model.provider == nil { Onboarding(model: model).task {
+            // `-trydemo`: the silent demo at once, for the CI screenshots.
+            if CommandLine.arguments.contains("-trydemo") { await model.connect(DemoProvider()) } else { await model.restore() }
+        } } else { PlayerView(m: model) }
     }
 }
 
