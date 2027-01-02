@@ -31,7 +31,7 @@ enum CatalogSearch {
         var c = URLComponents(string: "https://api.music.apple.com/v1/catalog/" + access.country + "/" + path)
         c?.queryItems = items
         guard let u = c?.url else { return nil }
-        var r = URLRequest(url: u, timeoutInterval: 5)
+        var r = URLRequest(url: u, timeoutInterval: 3)
         r.setValue("Bearer " + access.token, forHTTPHeaderField: "Authorization")
         guard let (d, answer) = try? await URLSession.shared.data(for: r), (answer as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return d
@@ -49,10 +49,7 @@ enum CatalogSearch {
             let theirs = await get("artists/" + id + "/albums", [.init(name: "limit", value: "100")], access)
             return unique((theirs.map { list($0) } ?? []) + best)
         }
-        async let second = page(25, "albums")
-        async let third = page(50, "albums")
-        let more = await [second, third].compactMap { $0 }.flatMap { CatalogSearch.found(in: $0) }
-        return unique(best + more)
+        return unique(best)
     }
 
     static func albums(ids: [String], _ access: CatalogAccess) async -> [SuggestedAlbum] {

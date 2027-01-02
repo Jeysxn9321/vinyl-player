@@ -49,7 +49,8 @@ import MusicKit
     }
 
     static func forget() {
-        AlbumSuggestions.save(nil)
+        // the widget's albums were chosen by hand: they stay, the account's own lists go
+        AlbumSuggestions.setShelf(AlbumSuggestions.load()?.picks ?? [], alone: true)
         CatalogAccess.save(nil)
         UserDefaults.standard.removeObject(forKey: stampKey)
     }

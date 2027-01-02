@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// One album offered by the widget's picker. `id` is an Apple Music catalogue ID.
 struct SuggestedAlbum: Codable, Equatable, Sendable {
@@ -55,7 +56,16 @@ struct AlbumSuggestions: Codable, Equatable {
         let others = (s.picks ?? []).filter { $0.id != a.id }
         s.picks = on ? [a] + others : others
         save(s)
+        WidgetCenter.shared.reloadTimelines(ofKind: collectionKind)
     }
+    /// The whole list, in the order the widget shows it.
+    static func setShelf(_ albums: [SuggestedAlbum], alone: Bool = false) {
+        var s = alone ? AlbumSuggestions() : (load() ?? AlbumSuggestions())
+        s.picks = albums.isEmpty ? nil : albums
+        save(s.isEmpty ? nil : s)
+        WidgetCenter.shared.reloadTimelines(ofKind: collectionKind)
+    }
+    static let collectionKind = "LunaraCollection"
 
     /// The device's store first, then the US one.
     static var storeCountries: [String] {

@@ -108,11 +108,10 @@ struct AlbumQuery: EntityStringQuery {
         let mine = CatalogSearch.matching(words, in: AlbumSuggestions.load()?.mine ?? [])
         var found = mine
         if words.count >= 2 {
-            // asked at every letter: one that is already out of date asks for nothing
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if !Task.isCancelled { found += await Self.within(7) { await search(words) } ?? [] }
+            // iOS may ask letter after letter and wait for each answer: short answers, soon
+            found += await Self.within(3) { await search(words) } ?? []
         }
-        return IntentItemCollection(items: CatalogSearch.unique(found).prefix(120).map { AlbumEntity(suggestion: $0) })
+        return IntentItemCollection(items: CatalogSearch.unique(found).prefix(40).map { AlbumEntity(suggestion: $0) })
     }
 
     private func search(_ words: String) async -> [SuggestedAlbum] {
@@ -156,14 +155,19 @@ struct AlbumQuery: EntityStringQuery {
 
 struct CollectionIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Collection"
-    static var description = IntentDescription("Search and pick up to 6 albums.")
+    static var description = IntentDescription("Albums chosen in Lunara (Settings, Widget albums), or up to 6 picked here.")
+    @Parameter(title: "Albums chosen in Lunara", default: true) var fromApp: Bool
     @Parameter(title: "Album 1") var a1: AlbumEntity?
     @Parameter(title: "Album 2") var a2: AlbumEntity?
     @Parameter(title: "Album 3") var a3: AlbumEntity?
     @Parameter(title: "Album 4") var a4: AlbumEntity?
     @Parameter(title: "Album 5") var a5: AlbumEntity?
     @Parameter(title: "Album 6") var a6: AlbumEntity?
-    var albums: [AlbumEntity] { [a1, a2, a3, a4, a5, a6].compactMap { $0 } }
+    /// The app's own list when there is one; otherwise, or when that is turned off, those picked right here.
+    var albums: [AlbumEntity] {
+        let shelf = fromApp ? (AlbumSuggestions.load()?.picks ?? []) : []
+        return shelf.isEmpty ? [a1, a2, a3, a4, a5, a6].compactMap { $0 } : shelf.map { AlbumEntity(suggestion: $0) }
+    }
 }
 
 struct CollectionEntry: TimelineEntry { let date: Date; let items: [CollectionCard] }
@@ -175,7 +179,7 @@ enum AlbumLookup {
             for (i, a) in albums.enumerated() {
                 g.addTask {
                     var img: UIImage?
-                    if let u = URL(string: a.art), let (d, _) = try? await URLSession.shared.data(from: u) { img = UIImage(data: d) }
+                    if let u = URL(string: a.art), let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 10)) { img = UIImage(data: d) }
                     return (i, CollectionCard(id: a.id, title: a.title, artist: a.artist, image: img))
                 }
             }
@@ -210,7 +214,7 @@ struct CollectionWidgetRoot: View {
 /// Albums picked in the widget's own settings; covers are downloaded by the widget.
 struct LunaraCollectionWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "LunaraCollection", intent: CollectionIntent.self, provider: CollectionProvider()) { CollectionWidgetRoot(entry: $0) }
+        AppIntentConfiguration(kind: AlbumSuggestions.collectionKind, intent: CollectionIntent.self, provider: CollectionProvider()) { CollectionWidgetRoot(entry: $0) }
             .configurationDisplayName("Lunara collection")
             .description("Albums from Apple Music on your shelf.")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])

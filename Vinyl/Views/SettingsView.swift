@@ -77,6 +77,9 @@ struct SettingsView: View {
                         }
                     }
                 }
+                if SharedStore.available {
+                    Section { NavigationLink { ShelfView(m: m) } label: { Label("Widget albums", systemImage: "square.grid.2x2") } }
+                }
                 Section("Appearance") {
                     Toggle("Hide controls automatically", isOn: $autoHide)
                     Toggle("Tint the record from the artwork", isOn: $tint)

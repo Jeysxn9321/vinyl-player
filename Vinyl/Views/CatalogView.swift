@@ -152,7 +152,7 @@ struct AlbumTracksView: View {
                     inWidget.toggle()
                     AlbumSuggestions.setPicked(SuggestedAlbum(id: album.id, title: album.title, artist: album.artist, art: WatchItem.web(album.imageURL) ?? ""), inWidget)
                 } label: {
-                    Label(inWidget ? "First in the widget's list" : "Put first in the widget's list", systemImage: inWidget ? "checkmark" : "square.grid.2x2")
+                    Label(inWidget ? "On the widget" : "Put on the widget", systemImage: inWidget ? "checkmark" : "square.grid.2x2")
                 }
             }
             if let message { Text(message).foregroundStyle(.orange) }

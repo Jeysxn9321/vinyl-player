@@ -78,6 +78,28 @@
         }
       }
     },
+    "Albums chosen in Lunara": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albums choisis dans Lunara"
+          }
+        }
+      }
+    },
+    "Albums chosen in Lunara (Settings, Widget albums), or up to 6 picked here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albums choisis dans Lunara (Réglages, Albums du widget), ou jusqu’à 6 choisis ici."
+          }
+        }
+      }
+    },
     "Albums from Apple Music on your shelf.": {
       "extractionState": "manual",
       "localizations": {
@@ -85,6 +107,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Des albums d’Apple Music sur votre étagère."
+          }
+        }
+      }
+    },
+    "Choose albums in Lunara: Settings, Widget albums.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir les albums dans Lunara : Réglages, Albums du widget."
           }
         }
       }

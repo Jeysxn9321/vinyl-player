@@ -419,6 +419,17 @@
         }
       }
     },
+    "Choose albums in Lunara: Settings, Widget albums.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir les albums dans Lunara : Réglages, Albums du widget."
+          }
+        }
+      }
+    },
     "Connect": {
       "extractionState": "manual",
       "localizations": {
@@ -866,17 +877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chercher des images de vinyle en ligne"
-          }
-        }
-      }
-    },
-    "First in the widget's list": {
-      "extractionState": "manual",
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En tête de la liste du widget"
           }
         }
       }
@@ -1387,6 +1387,17 @@
         }
       }
     },
+    "On the widget": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur le widget"
+          }
+        }
+      }
+    },
     "Open Discogs to get your token": {
       "extractionState": "manual",
       "localizations": {
@@ -1651,13 +1662,13 @@
         }
       }
     },
-    "Put first in the widget's list": {
+    "Put on the widget": {
       "extractionState": "manual",
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mettre en tête de la liste du widget"
+            "value": "Mettre sur le widget"
           }
         }
       }
@@ -1801,6 +1812,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rayures et poussière"
+          }
+        }
+      }
+    },
+    "Search above, then tap an album to add it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher plus haut, puis toucher un album pour l’ajouter."
+          }
+        }
+      }
+    },
+    "Search an album or an artist": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher un album ou un artiste"
           }
         }
       }
@@ -2113,6 +2146,17 @@
         }
       }
     },
+    "The small widget shows the first album, the medium one 3, the large one 6. Add the “Lunara collection” widget to your Home Screen: it follows this list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le petit widget montre le premier album, le moyen 3, le grand 6. Ajouter le widget « Collection Lunara » à l’écran d’accueil : il suit cette liste."
+          }
+        }
+      }
+    },
     "Theme": {
       "extractionState": "manual",
       "localizations": {
@@ -2329,6 +2373,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blanc"
+          }
+        }
+      }
+    },
+    "Widget albums": {
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albums du widget"
           }
         }
       }
